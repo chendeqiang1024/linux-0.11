@@ -45,6 +45,7 @@ static inline void get_new(char * from,char * to)
 		*(to++) = get_fs_byte(from++);
 }
 
+// 信号处理函数
 int sys_signal(int signum, long handler, long restorer)
 {
 	struct sigaction tmp;
@@ -55,8 +56,11 @@ int sys_signal(int signum, long handler, long restorer)
 	tmp.sa_mask = 0;
 	tmp.sa_flags = SA_ONESHOT | SA_NOMASK;
 	tmp.sa_restorer = (void (*)(void)) restorer;
+	// 获取旧的信号处理函数
 	handler = (long) current->sigaction[signum-1].sa_handler;
+	// 设置新的信号处理程序
 	current->sigaction[signum-1] = tmp;
+	// 返回旧的信号处理程序
 	return handler;
 }
 
@@ -79,6 +83,7 @@ int sys_sigaction(int signum, const struct sigaction * action,
 	return 0;
 }
 
+// 系统调用，信号
 void do_signal(long signr,long eax, long ebx, long ecx, long edx,
 	long fs, long es, long ds,
 	long eip, long cs, long eflags,
@@ -101,11 +106,13 @@ void do_signal(long signr,long eax, long ebx, long ecx, long edx,
 	}
 	if (sa->sa_flags & SA_ONESHOT)
 		sa->sa_handler = NULL;
+	// 将程序计数器指向信号处理程序
 	*(&eip) = sa_handler;
 	longs = (sa->sa_flags & SA_NOMASK)?7:8;
 	*(&esp) -= longs;
 	verify_area(esp,longs*4);
 	tmp_esp=esp;
+	// 将当前程序状态压入栈
 	put_fs_long((long) sa->sa_restorer,tmp_esp++);
 	put_fs_long(signr,tmp_esp++);
 	if (!(sa->sa_flags & SA_NOMASK))
