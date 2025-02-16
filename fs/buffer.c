@@ -278,7 +278,7 @@ repeat:
 	return bh;
 }
 
-// 释放缓冲块
+// 释放块，释放不是清除，表示不使用了
 void brelse(struct buffer_head * buf)
 {
 	if (!buf)

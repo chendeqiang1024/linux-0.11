@@ -11,7 +11,7 @@
 #include <linux/sched.h>
 #include <linux/kernel.h>
 
-// 清除块
+// 清除块内存
 #define clear_block(addr) \
 __asm__("cld\n\t" \
 	"rep\n\t" \
@@ -92,8 +92,10 @@ int new_block(int dev)
 	struct super_block * sb;
 	int i,j;
 
+	// 获取超级块
 	if (!(sb = get_super(dev)))
 		panic("trying to get new block from nonexistant device");
+	// 遍历所有位图，最多8个，找到第一个空闲块
 	j = 8192;
 	for (i=0 ; i<8 ; i++)
 		if (bh=sb->s_zmap[i])
@@ -101,19 +103,27 @@ int new_block(int dev)
 				break;
 	if (i>=8 || !bh || j>=8192)
 		return 0;
+	// 标记为已使用
 	if (set_bit(j,bh->b_data))
 		panic("new_block: bit already set");
+	// 标记为已修改
 	bh->b_dirt = 1;
+	// 计算块号
 	j += i*8192 + sb->s_firstdatazone-1;
 	if (j >= sb->s_nzones)
 		return 0;
+	// 获取缓冲区
 	if (!(bh=getblk(dev,j)))
 		panic("new_block: cannot get block");
 	if (bh->b_count != 1)
 		panic("new block: count is != 1");
+	// 清除缓冲区内存
 	clear_block(bh->b_data);
+	// 标记为已同步
 	bh->b_uptodate = 1;
+	// 标记为已修改
 	bh->b_dirt = 1;
+	// 解除引用
 	brelse(bh);
 	return j;
 }
