@@ -11,24 +11,28 @@
 #include <linux/sched.h>
 #include <linux/kernel.h>
 
+// 清除块
 #define clear_block(addr) \
 __asm__("cld\n\t" \
 	"rep\n\t" \
 	"stosl" \
 	::"a" (0),"c" (BLOCK_SIZE/4),"D" ((long) (addr)):"cx","di")
 
+// 设置位
 #define set_bit(nr,addr) ({\
 register int res __asm__("ax"); \
 __asm__ __volatile__("btsl %2,%3\n\tsetb %%al": \
 "=a" (res):"0" (0),"r" (nr),"m" (*(addr))); \
 res;})
 
+// 清除位
 #define clear_bit(nr,addr) ({\
 register int res __asm__("ax"); \
 __asm__ __volatile__("btrl %2,%3\n\tsetnb %%al": \
 "=a" (res):"0" (0),"r" (nr),"m" (*(addr))); \
 res;})
 
+// 找空闲位
 #define find_first_zero(addr) ({ \
 int __res; \
 __asm__("cld\n" \
@@ -45,15 +49,19 @@ __asm__("cld\n" \
 	:"=c" (__res):"c" (0),"S" (addr):"ax","dx","si"); \
 __res;})
 
+// 释放块
 void free_block(int dev, int block)
 {
 	struct super_block * sb;
 	struct buffer_head * bh;
 
+	// 获取超级块
 	if (!(sb = get_super(dev)))
 		panic("trying to free block on nonexistent device");
+	// 判断参数的有效性
 	if (block < sb->s_firstdatazone || block >= sb->s_nzones)
 		panic("trying to free block not in datazone");
+	// 获取高速缓冲区地址
 	bh = get_hash_table(dev,block);
 	if (bh) {
 		if (bh->b_count != 1) {
@@ -63,16 +71,21 @@ void free_block(int dev, int block)
 		}
 		bh->b_dirt=0;
 		bh->b_uptodate=0;
+		// 释放缓冲区
 		brelse(bh);
 	}
+	// 计算块号
 	block -= sb->s_firstdatazone - 1 ;
+	// 清除位图中的位
 	if (clear_bit(block&8191,sb->s_zmap[block/8192]->b_data)) {
 		printk("block (%04x:%d) ",dev,block+sb->s_firstdatazone-1);
 		panic("free_block: bit already cleared");
 	}
+	// 标记为已修改
 	sb->s_zmap[block/8192]->b_dirt = 1;
 }
 
+// 创建块
 int new_block(int dev)
 {
 	struct buffer_head * bh;
@@ -105,6 +118,7 @@ int new_block(int dev)
 	return j;
 }
 
+// 释放inode
 void free_inode(struct m_inode * inode)
 {
 	struct super_block * sb;
@@ -134,6 +148,7 @@ void free_inode(struct m_inode * inode)
 	memset(inode,0,sizeof(*inode));
 }
 
+// 创建inode
 struct m_inode * new_inode(int dev)
 {
 	struct m_inode * inode;
