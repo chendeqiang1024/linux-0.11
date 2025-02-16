@@ -124,19 +124,20 @@ struct file {
 	off_t f_pos;
 };
 
+// 超级块
 struct super_block {
-	unsigned short s_ninodes;
-	unsigned short s_nzones;
-	unsigned short s_imap_blocks;
-	unsigned short s_zmap_blocks;
-	unsigned short s_firstdatazone;
-	unsigned short s_log_zone_size;
-	unsigned long s_max_size;
-	unsigned short s_magic;
+	unsigned short s_ninodes;			// 最大i节点数量
+	unsigned short s_nzones;			// 可用块数
+	unsigned short s_imap_blocks;		// inode位图使用的盘块数
+	unsigned short s_zmap_blocks;		// 块位图使用的盘块数
+	unsigned short s_firstdatazone;		// 第一个数据块的编号
+	unsigned short s_log_zone_size;		// 块大小的对数，以2为底
+	unsigned long s_max_size;			// 文件系统允许的最大文件尺寸
+	unsigned short s_magic;				// 文件系统的魔数
 /* These are only in memory */
-	struct buffer_head * s_imap[8];
-	struct buffer_head * s_zmap[8];
-	unsigned short s_dev;
+	struct buffer_head * s_imap[8];		// 内存中inode位图地址
+	struct buffer_head * s_zmap[8];		// 内存中块位图地址
+	unsigned short s_dev;				// 设备号
 	struct m_inode * s_isup;
 	struct m_inode * s_imount;
 	unsigned long s_time;

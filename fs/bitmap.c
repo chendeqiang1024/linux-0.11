@@ -5,6 +5,7 @@
  */
 
 /* bitmap.c contains the code that handles the inode and block bitmaps */
+// bitmap.c包含了处理inode位图和块位图的函数
 #include <string.h>
 
 #include <linux/sched.h>
