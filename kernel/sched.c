@@ -181,8 +181,11 @@ void sleep_on(struct task_struct **p)
 		panic("task[0] trying to sleep");
 	tmp = *p;
 	*p = current;
+	// 设置为不可中断状态，只能被wake_up唤醒
 	current->state = TASK_UNINTERRUPTIBLE;
+	// 重新调度进程
 	schedule();
+	// 如果又调度到自己了，就置为可运行状态
 	if (tmp)
 		tmp->state=0;
 }
@@ -211,6 +214,7 @@ repeat:	current->state = TASK_INTERRUPTIBLE;
 void wake_up(struct task_struct **p)
 {
 	if (p && *p) {
+		// 设置为可运行状态
 		(**p).state=0;
 		*p=NULL;
 	}

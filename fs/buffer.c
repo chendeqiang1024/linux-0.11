@@ -35,9 +35,12 @@ int NR_BUFFERS = 0;
 
 static inline void wait_on_buffer(struct buffer_head * bh)
 {
+	// 关中断
 	cli();
+	// 等锁
 	while (bh->b_lock)
 		sleep_on(&bh->b_wait);
+	// 开中断
 	sti();
 }
 
@@ -67,8 +70,9 @@ int sync_dev(int dev)
 			continue;
 		wait_on_buffer(bh);
 		if (bh->b_dev == dev && bh->b_dirt)
-			ll_rw_block(WRITE,bh);
+			ll_rw_block(WRITE,bh); // 发送写指令
 	}
+	// 同步inode数据
 	sync_inodes();
 	bh = start_buffer;
 	for (i=0 ; i<NR_BUFFERS ; i++,bh++) {
@@ -167,7 +171,10 @@ static struct buffer_head * find_buffer(int dev, int block)
 {		
 	struct buffer_head * tmp;
 
+	// 遍历哈希表
 	for (tmp = hash(dev,block) ; tmp != NULL ; tmp = tmp->b_next)
+		// 处理冲突情况，比如桶是1024时，异或结果是1和1025时就会发生冲突，
+		// 因此通过再次判断输入条件，解决冲突，确保结果的正确性
 		if (tmp->b_dev==dev && tmp->b_blocknr==block)
 			return tmp;
 	return NULL;
@@ -185,10 +192,13 @@ struct buffer_head * get_hash_table(int dev, int block)
 	struct buffer_head * bh;
 
 	for (;;) {
+		// 查找缓冲区指针
 		if (!(bh=find_buffer(dev,block)))
 			return NULL;
 		bh->b_count++;
+		// 等待缓冲区空闲
 		wait_on_buffer(bh);
+		// 唤醒后，确保没有其他进程更改了缓冲区
 		if (bh->b_dev == dev && bh->b_blocknr == block)
 			return bh;
 		bh->b_count--;
@@ -202,18 +212,24 @@ struct buffer_head * get_hash_table(int dev, int block)
  *
  * The algoritm is changed: hopefully better, and an elusive bug removed.
  */
+// 获取设备块的缓冲区
 #define BADNESS(bh) (((bh)->b_dirt<<1)+(bh)->b_lock)
 struct buffer_head * getblk(int dev,int block)
 {
 	struct buffer_head * tmp, * bh;
 
 repeat:
+	// 如果已有缓冲区，则直接返回缓冲区
 	if (bh = get_hash_table(dev,block))
 		return bh;
+	// 如果没有缓冲区，则寻找一个合适的缓冲区
+	// free_list全局变量，空闲链表
 	tmp = free_list;
 	do {
+		// 如果在使用中，则跳过
 		if (tmp->b_count)
 			continue;
+		// 找到最小编号的缓冲区，防止重复使用同一个区域？
 		if (!bh || BADNESS(tmp)<BADNESS(bh)) {
 			bh = tmp;
 			if (!BADNESS(tmp))
@@ -221,14 +237,19 @@ repeat:
 		}
 /* and repeat until we find something good */
 	} while ((tmp = tmp->b_next_free) != free_list);
+	// 如果没找到合适的缓冲区，则睡眠，等待有空闲缓冲区
 	if (!bh) {
 		sleep_on(&buffer_wait);
 		goto repeat;
 	}
+	// 等待使用缓冲区
 	wait_on_buffer(bh);
+	// 如果唤醒后发现缓冲区又被占用了（抢占失败），则重新查找缓冲区
 	if (bh->b_count)
 		goto repeat;
+	// 如果拿到了缓冲区，且有脏数据
 	while (bh->b_dirt) {
+		// 同步磁盘数据
 		sync_dev(bh->b_dev);
 		wait_on_buffer(bh);
 		if (bh->b_count)
@@ -236,20 +257,28 @@ repeat:
 	}
 /* NOTE!! While we slept waiting for this block, somebody else might */
 /* already have added "this" block to the cache. check it */
+	// 当睡眠结束后，如果有进程抢先使用了缓冲区，则重新寻找缓冲区
 	if (find_buffer(dev,block))
 		goto repeat;
 /* OK, FINALLY we know that this buffer is the only one of it's kind, */
 /* and that it's unused (b_count=0), unlocked (b_lock=0), and clean */
+	// 终于拿到缓冲区了，标记为使用中
 	bh->b_count=1;
+	// 重置脏标记
 	bh->b_dirt=0;
+	// 重置更新标记
 	bh->b_uptodate=0;
+	// 移除旧表头，无论在使用链表还是空闲链表中
 	remove_from_queues(bh);
 	bh->b_dev=dev;
 	bh->b_blocknr=block;
+	// 插入新表头到空闲链表的对尾
 	insert_into_queues(bh);
+	// 返回新缓冲区
 	return bh;
 }
 
+// 释放缓冲块
 void brelse(struct buffer_head * buf)
 {
 	if (!buf)
@@ -257,6 +286,7 @@ void brelse(struct buffer_head * buf)
 	wait_on_buffer(buf);
 	if (!(buf->b_count--))
 		panic("Trying to free free buffer");
+	// 唤醒等待进程
 	wake_up(&buffer_wait);
 }
 
@@ -264,6 +294,7 @@ void brelse(struct buffer_head * buf)
  * bread() reads a specified block and returns the buffer that contains
  * it. It returns NULL if the block was unreadable.
  */
+// 读入设备内容到缓冲区
 struct buffer_head * bread(int dev,int block)
 {
 	struct buffer_head * bh;
@@ -280,6 +311,7 @@ struct buffer_head * bread(int dev,int block)
 	return NULL;
 }
 
+// 拷贝数据
 #define COPYBLK(from,to) \
 __asm__("cld\n\t" \
 	"rep\n\t" \
@@ -293,6 +325,7 @@ __asm__("cld\n\t" \
  * all at the same time, not waiting for one to be read, and then another
  * etc.
  */
+// 读4块，即1页
 void bread_page(unsigned long address,int dev,int b[4])
 {
 	struct buffer_head * bh[4];
@@ -345,16 +378,19 @@ struct buffer_head * breada(int dev,int first, ...)
 	return (NULL);
 }
 
+// 缓冲区初始化程序
 void buffer_init(long buffer_end)
 {
 	struct buffer_head * h = start_buffer;
 	void * b;
 	int i;
 
+	// 根据内存大小设置缓冲区起点
 	if (buffer_end == 1<<20)
 		b = (void *) (640*1024);
 	else
 		b = (void *) buffer_end;
+	// 按1k块初始化缓冲区
 	while ( (b -= BLOCK_SIZE) >= ((void *) (h+1)) ) {
 		h->b_dev = 0;
 		h->b_dirt = 0;
@@ -365,10 +401,12 @@ void buffer_init(long buffer_end)
 		h->b_next = NULL;
 		h->b_prev = NULL;
 		h->b_data = (char *) b;
+		// 创建空闲链表
 		h->b_prev_free = h-1;
 		h->b_next_free = h+1;
 		h++;
 		NR_BUFFERS++;
+		// 跳过BIOS和显存区
 		if (b == (void *) 0x100000)
 			b = (void *) 0xA0000;
 	}

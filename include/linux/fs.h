@@ -65,19 +65,22 @@ __asm__("incl %0\n\tandl $4095,%0"::"m" (head))
 
 typedef char buffer_block[BLOCK_SIZE];
 
+/* 高速缓冲区按1k大小划分为块，每块缓冲区的开始都是缓冲区表头，用于描述块缓冲区的属性
+   内存划分和磁盘划分是分开的
+*/
 struct buffer_head {
-	char * b_data;			/* pointer to data block (1024 bytes) */
-	unsigned long b_blocknr;	/* block number */
-	unsigned short b_dev;		/* device (0 = free) */
-	unsigned char b_uptodate;
-	unsigned char b_dirt;		/* 0-clean,1-dirty */
-	unsigned char b_count;		/* users using this block */
-	unsigned char b_lock;		/* 0 - ok, 1 -locked */
-	struct task_struct * b_wait;
-	struct buffer_head * b_prev;
-	struct buffer_head * b_next;
-	struct buffer_head * b_prev_free;
-	struct buffer_head * b_next_free;
+	char * b_data;			/* 数据块地址，大小为1k，pointer to data block (1024 bytes) */
+	unsigned long b_blocknr;	/* 数据块编号，block number */
+	unsigned short b_dev;		/* 设备号，device (0 = free) */
+	unsigned char b_uptodate;   /* 修改且保存被标记为更新，是否同步到磁盘了 */
+	unsigned char b_dirt;		/* 修改且未保存为标记为脏，是否有修改内容，0-clean,1-dirty */
+	unsigned char b_count;		/* 使用该缓冲区的进程数，users using this block */
+	unsigned char b_lock;		/* 是否为独占锁定状态，0 - ok, 1 -locked */
+	struct task_struct * b_wait; /* 等待该缓冲区的进程队列 */
+	struct buffer_head * b_prev; /* 前一个缓冲区指针 */
+	struct buffer_head * b_next; /* 后一个缓冲区指针*/
+	struct buffer_head * b_prev_free; /* 前一个空闲缓冲区指针 */
+	struct buffer_head * b_next_free; /* 后一个空闲缓冲区指针 */
 };
 
 struct d_inode {
@@ -91,13 +94,13 @@ struct d_inode {
 };
 
 struct m_inode {
-	unsigned short i_mode;
-	unsigned short i_uid;
-	unsigned long i_size;
-	unsigned long i_mtime;
-	unsigned char i_gid;
-	unsigned char i_nlinks;
-	unsigned short i_zone[9];
+	unsigned short i_mode; 		// 文件类型和属性, crwxrwxrwx
+	unsigned short i_uid;		// 用户id
+	unsigned long i_size;		// 文件大小
+	unsigned long i_mtime;		// 文件修改时间
+	unsigned char i_gid;		// 组id
+	unsigned char i_nlinks;		// 硬链接数
+	unsigned short i_zone[9]; 	// 该文件映射在逻辑块号的数组，0-7个是直接索引，8是一级间接索引，9是二级间接索引
 /* these are in memory also */
 	struct task_struct * i_wait;
 	unsigned long i_atime;
