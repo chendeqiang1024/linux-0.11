@@ -93,7 +93,7 @@ void sync_inodes(void)
  * 8，二次间接映射，存储的是一级索引块块号，一级索引块存储的是512个二级索引块块号，二级索引中存储的是要映射的磁盘块号，所以能存储512*512个块
  * 所以当前Linux中，单文件能存储的最大容量是7+512+512*512=262663（块）
  */
-static int _bmap(struct m_inode * inode,int block,int create)
+static int _bmap(struct m_inode * inode,int block /*块号，不是块数量*/,int create)
 {
 	struct buffer_head * bh;
 	int i;
@@ -113,20 +113,28 @@ static int _bmap(struct m_inode * inode,int block,int create)
 			}
 		return inode->i_zone[block];
 	}
-    // 否则
+    // 如果文件大于7块，即7k
 	block -= 7;
+    // 且文件文件小于(512+7)K
 	if (block<512) {
+        // 如果索引7没有关联索引块，则新建索引块
 		if (create && !inode->i_zone[7])
+            // 创建一级索引块，并存放在索引7中
 			if (inode->i_zone[7]=new_block(inode->i_dev)) {
+                // 标记为已修改
 				inode->i_dirt=1;
 				inode->i_ctime=CURRENT_TIME;
 			}
+        // 如果索引块创建失败，则返回
 		if (!inode->i_zone[7])
 			return 0;
+        // 获取索引块表头
 		if (!(bh = bread(inode->i_dev,inode->i_zone[7])))
 			return 0;
+        // 获取第block块的块号,再次注意，block是块号，不是块数量
 		i = ((unsigned short *) (bh->b_data))[block];
 		if (create && !i)
+            // 如果没有就新创建一个块
 			if (i=new_block(inode->i_dev)) {
 				((unsigned short *) (bh->b_data))[block]=i;
 				bh->b_dirt=1;
@@ -134,18 +142,26 @@ static int _bmap(struct m_inode * inode,int block,int create)
 		brelse(bh);
 		return i;
 	}
+    // 如果块号到达了二级索引
 	block -= 512;
+    // 当索引8位空时创建块
 	if (create && !inode->i_zone[8])
+        // 创建块
 		if (inode->i_zone[8]=new_block(inode->i_dev)) {
 			inode->i_dirt=1;
 			inode->i_ctime=CURRENT_TIME;
 		}
+    // 如果索引块创建失败，则返回
 	if (!inode->i_zone[8])
 		return 0;
+    // 获取一级索引块表头
 	if (!(bh=bread(inode->i_dev,inode->i_zone[8])))
 		return 0;
+    // block>>9就是block/512，因为现在的块号是512*512级别的
+    // 除以512后就是在二级索引中的块号
 	i = ((unsigned short *)bh->b_data)[block>>9];
 	if (create && !i)
+        // 如果没有则创建新块
 		if (i=new_block(inode->i_dev)) {
 			((unsigned short *) (bh->b_data))[block>>9]=i;
 			bh->b_dirt=1;
@@ -153,10 +169,14 @@ static int _bmap(struct m_inode * inode,int block,int create)
 	brelse(bh);
 	if (!i)
 		return 0;
+    // 获取二级索引块的表头
 	if (!(bh=bread(inode->i_dev,i)))
 		return 0;
+    // 这也是block/512，因为相当于高位清0,只保留了512位
+    // 获取块号
 	i = ((unsigned short *)bh->b_data)[block&511];
 	if (create && !i)
+        // 如果没有，则创建新块
 		if (i=new_block(inode->i_dev)) {
 			((unsigned short *) (bh->b_data))[block&511]=i;
 			bh->b_dirt=1;
@@ -174,7 +194,8 @@ int create_block(struct m_inode * inode, int block)
 {
 	return _bmap(inode,block,1);
 }
-		
+
+// 释放一个inode
 void iput(struct m_inode * inode)
 {
 	if (!inode)
