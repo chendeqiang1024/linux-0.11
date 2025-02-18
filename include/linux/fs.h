@@ -69,7 +69,7 @@ typedef char buffer_block[BLOCK_SIZE];
    内存划分和磁盘划分是分开的
 */
 struct buffer_head {
-	char * b_data;			/* 数据块地址，大小为1k，pointer to data block (1024 bytes) */
+	char * b_data;			/* 数据块地址，大小为1024字节，pointer to data block (1024 bytes) */
 	unsigned long b_blocknr;	/* 数据块编号，block number */
 	unsigned short b_dev;		/* 设备号，device (0 = free) */
 	unsigned char b_uptodate;   /* 修改且保存被标记为更新，是否同步到磁盘了 */
@@ -93,27 +93,28 @@ struct d_inode {
 	unsigned short i_zone[9];
 };
 
+// inode节点
 struct m_inode {
-	unsigned short i_mode; 		// 文件类型和属性, crwxrwxrwx
-	unsigned short i_uid;		// 用户id
-	unsigned long i_size;		// 文件大小
-	unsigned long i_mtime;		// 文件修改时间
-	unsigned char i_gid;		// 组id
-	unsigned char i_nlinks;		// 硬链接数
-	unsigned short i_zone[9]; 	// 该文件映射在逻辑块号的数组，0-7个是直接索引，8是一级间接索引，9是二级间接索引
+	unsigned short i_mode; 		    // 文件类型和属性, crwxrwxrwx
+	unsigned short i_uid;		    // 用户id
+	unsigned long i_size;		    // 文件大小
+	unsigned long i_mtime;		    // 文件修改时间
+	unsigned char i_gid;		    // 组id
+	unsigned char i_nlinks;		    // 硬链接数
+	unsigned short i_zone[9]; 	    // 该文件映射在逻辑块号的数组，0-7个是直接索引，8是一级间接索引，9是二级间接索引
 /* these are in memory also */
-	struct task_struct * i_wait;
-	unsigned long i_atime;
-	unsigned long i_ctime;
-	unsigned short i_dev;
-	unsigned short i_num;
-	unsigned short i_count;
-	unsigned char i_lock;
-	unsigned char i_dirt;
-	unsigned char i_pipe;
-	unsigned char i_mount;
-	unsigned char i_seek;
-	unsigned char i_update;
+	struct task_struct * i_wait;    // 等待进程的指针，每次只能保存一个等待进程
+	unsigned long i_atime;          // 最后访问时间
+	unsigned long i_ctime;          // 最后更改时间
+	unsigned short i_dev;           // 设备号，包括分区
+	unsigned short i_num;           // inode号
+	unsigned short i_count;         // inode引用计数
+	unsigned char i_lock;           // inode锁定状态
+	unsigned char i_dirt;           // 是否已修改
+	unsigned char i_pipe;           // 是否是管道
+	unsigned char i_mount;          // 是否是挂载点
+	unsigned char i_seek;           // 当前读写位置
+	unsigned char i_update;         // 是否更新
 };
 
 struct file {

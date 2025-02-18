@@ -64,7 +64,7 @@ static union task_union init_task = {INIT_TASK,};
 // 在中断服务中，jiffies自加，并调用do_timer函数
 long volatile jiffies=0;
 long startup_time=0;
-// 将当前进程指向进程0
+// current是全局变量，指向当前进程，这里初始化为0号进程
 struct task_struct *current = &(init_task.task);
 struct task_struct *last_task_used_math = NULL;
 
@@ -169,23 +169,27 @@ int sys_pause(void)
 	return 0;
 }
 
-//不可中断睡眠
+// 不可中断睡眠
+// 这个睡眠函数很奇怪，为什么每次后一个等待进程会唤醒前一个进程？
 void sleep_on(struct task_struct **p)
 {
 	struct task_struct *tmp;
 
+    // 如果等待队列是空，则返回
 	if (!p)
 		return;
-	// 如果让0号进程睡眠，则发出警告
+	// 如果是0号进程，则退出
 	if (current == &(init_task.task))
 		panic("task[0] trying to sleep");
+    // 保存旧的等待进程
 	tmp = *p;
+    // 将等待进程设置为当前进程
 	*p = current;
-	// 设置为不可中断状态，只能被wake_up唤醒
+	// 当前进程设置为不可中断状态，只能被wake_up唤醒
 	current->state = TASK_UNINTERRUPTIBLE;
 	// 重新调度进程
 	schedule();
-	// 如果又调度到自己了，就置为可运行状态
+	// 如果有旧的进程在等待资源，则将状态从不可中断状态设置为就绪状态
 	if (tmp)
 		tmp->state=0;
 }
@@ -211,10 +215,12 @@ repeat:	current->state = TASK_INTERRUPTIBLE;
 		tmp->state=0;
 }
 
+// 唤醒进程
 void wake_up(struct task_struct **p)
 {
+    // 将进程从不可中断状态，设为就绪状态
+    // 再次证明，只能唤醒一个进程
 	if (p && *p) {
-		// 设置为可运行状态
 		(**p).state=0;
 		*p=NULL;
 	}

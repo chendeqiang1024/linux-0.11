@@ -134,27 +134,37 @@ void free_inode(struct m_inode * inode)
 	struct super_block * sb;
 	struct buffer_head * bh;
 
+    // 非空判断
 	if (!inode)
 		return;
+    // 如果设备号为0,代表异常？直接清空内存
 	if (!inode->i_dev) {
 		memset(inode,0,sizeof(*inode));
 		return;
 	}
+    // 如果引用计数大于1，则退出
 	if (inode->i_count>1) {
 		printk("trying to free inode with count=%d\n",inode->i_count);
 		panic("free_inode");
 	}
+    // 如果硬链接数大于0，则退出
 	if (inode->i_nlinks)
 		panic("trying to free inode with links");
+    // 获取超级块
 	if (!(sb = get_super(inode->i_dev)))
 		panic("trying to free inode on nonexistent device");
+    // 引用计数为0，或者不存在
 	if (inode->i_num < 1 || inode->i_num > sb->s_ninodes)
 		panic("trying to free inode 0 or nonexistant inode");
+    // 获取inode位图
 	if (!(bh=sb->s_imap[inode->i_num>>13]))
 		panic("nonexistent imap in superblock");
+    // 清除位标记
 	if (clear_bit(inode->i_num&8191,bh->b_data))
 		printk("free_inode: bit already cleared.\n\r");
+    // 标记为已修改
 	bh->b_dirt = 1;
+    // 初始化内存
 	memset(inode,0,sizeof(*inode));
 }
 
@@ -166,21 +176,27 @@ struct m_inode * new_inode(int dev)
 	struct buffer_head * bh;
 	int i,j;
 
+    // 获取一个空的inode
 	if (!(inode=get_empty_inode()))
 		return NULL;
+    // 获取超级块
 	if (!(sb = get_super(dev)))
 		panic("new_inode with unknown device");
+    // 找可用的inode号
 	j = 8192;
 	for (i=0 ; i<8 ; i++)
 		if (bh=sb->s_imap[i])
 			if ((j=find_first_zero(bh->b_data))<8192)
 				break;
+    // 如果inode号不合理，就释放inode号
 	if (!bh || j >= 8192 || j+i*8192 > sb->s_ninodes) {
 		iput(inode);
 		return NULL;
 	}
+    // 设置位图位
 	if (set_bit(j,bh->b_data))
 		panic("new_inode: bit already set");
+    // 设置一系列属性
 	bh->b_dirt = 1;
 	inode->i_count=1;
 	inode->i_nlinks=1;

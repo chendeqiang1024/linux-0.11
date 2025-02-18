@@ -44,16 +44,19 @@ static inline void wait_on_buffer(struct buffer_head * bh)
 	sti();
 }
 
+// 同步缓冲区
 int sys_sync(void)
 {
 	int i;
 	struct buffer_head * bh;
 
+    // 同步inode数据
 	sync_inodes();		/* write out inodes into buffers */
 	bh = start_buffer;
 	for (i=0 ; i<NR_BUFFERS ; i++,bh++) {
 		wait_on_buffer(bh);
 		if (bh->b_dirt)
+            // 写磁盘
 			ll_rw_block(WRITE,bh);
 	}
 	return 0;

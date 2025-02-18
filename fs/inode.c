@@ -17,6 +17,7 @@ struct m_inode inode_table[NR_INODE]={{0,},};
 static void read_inode(struct m_inode * inode);
 static void write_inode(struct m_inode * inode);
 
+// 等待inode
 static inline void wait_on_inode(struct m_inode * inode)
 {
 	cli();
@@ -25,21 +26,30 @@ static inline void wait_on_inode(struct m_inode * inode)
 	sti();
 }
 
+// 加锁inode
 static inline void lock_inode(struct m_inode * inode)
 {
+    // 关中断
 	cli();
+    // 等待inode解锁
 	while (inode->i_lock)
 		sleep_on(&inode->i_wait);
-	inode->i_lock=1;
+	// 加锁inode
+    inode->i_lock=1;
+    // 开中断
 	sti();
 }
 
+// 解锁inode
 static inline void unlock_inode(struct m_inode * inode)
 {
+    // 解锁inode
 	inode->i_lock=0;
+    // 唤醒等待进程
 	wake_up(&inode->i_wait);
 }
 
+// 释放dev中所有inode，unmount
 void invalidate_inodes(int dev)
 {
 	int i;
@@ -51,11 +61,13 @@ void invalidate_inodes(int dev)
 		if (inode->i_dev == dev) {
 			if (inode->i_count)
 				printk("inode in use on removed disk\n\r");
+            // 设置设备号为0，且未修改状态
 			inode->i_dev = inode->i_dirt = 0;
 		}
 	}
 }
 
+// 同步inode
 void sync_inodes(void)
 {
 	int i;
@@ -63,29 +75,45 @@ void sync_inodes(void)
 
 	inode = 0+inode_table;
 	for(i=0 ; i<NR_INODE ; i++,inode++) {
-		wait_on_inode(inode);
+		// 等待资源
+        wait_on_inode(inode);
+        // 如果是已修改，且不是管道。管道是内存区域，不需要同步磁盘
 		if (inode->i_dirt && !inode->i_pipe)
+            // inode写入磁盘
 			write_inode(inode);
 	}
 }
 
+// 文件映射
+// 映射磁盘块到内存空间，即对m_inode.i_zone[9]进行赋值
+/* i_zone[9] 详解
+ * 一个9个short，1个short是2个字节，一个块是1024字节
+ * 0-6是直接映射，直接存储磁盘块号，所以能记录7个块，一个块是1k，所以7k内文件可以直接索引到磁盘块号
+ * 7，一次间接映射，存储的是另一个磁盘块号，另一个块里存储的是映射块号，1个块号用1个short表示，所以能存512个块号
+ * 8，二次间接映射，存储的是一级索引块块号，一级索引块存储的是512个二级索引块块号，二级索引中存储的是要映射的磁盘块号，所以能存储512*512个块
+ * 所以当前Linux中，单文件能存储的最大容量是7+512+512*512=262663（块）
+ */
 static int _bmap(struct m_inode * inode,int block,int create)
 {
 	struct buffer_head * bh;
 	int i;
 
+    // 判断块数的有效性
 	if (block<0)
 		panic("_bmap: block<0");
 	if (block >= 7+512+512*512)
 		panic("_bmap: block>big");
+    // 如果是直接索引
 	if (block<7) {
 		if (create && !inode->i_zone[block])
+            // 创建块，存储到zone中，并退出
 			if (inode->i_zone[block]=new_block(inode->i_dev)) {
 				inode->i_ctime=CURRENT_TIME;
 				inode->i_dirt=1;
 			}
 		return inode->i_zone[block];
 	}
+    // 否则
 	block -= 7;
 	if (block<512) {
 		if (create && !inode->i_zone[7])
@@ -291,39 +319,61 @@ struct m_inode * iget(int dev,int nr)
 	return inode;
 }
 
+// 读取inode
 static void read_inode(struct m_inode * inode)
 {
 	struct super_block * sb;
 	struct buffer_head * bh;
 	int block;
 
+    // 加锁inode
 	lock_inode(inode);
+    // 获取超级块
 	if (!(sb=get_super(inode->i_dev)))
 		panic("trying to read inode without dev");
+    // 计算inode所在块号
+    // 文件系统中前两个块通常用于存储超级块和根 inode。因此，从第三个块开始存储 inode 地图和块地图。
+    // sb->s_imap_blocks：inode 地图的块数。inode 地图用于跟踪哪些 inode 已被分配。
+    // sb->s_zmap_blocks：块地图的块数。块地图用于跟踪哪些数据块已被分配。
+    // (inode->i_num-1)/INODES_PER_BLOCK：计算特定 inode 所在的块号。
+    // 由于 inode 编号从 1 开始，所以减 1 以转换为从 0 开始的索引。然后除以每个块中可以存储的 inode 数量，得到该 inode 所在的块号。
+    // 比如一个盘块可以存储4个inode，那么如果inode号是5，盘块号就是5/4=1，也就是在第二个盘块上。
 	block = 2 + sb->s_imap_blocks + sb->s_zmap_blocks +
 		(inode->i_num-1)/INODES_PER_BLOCK;
+    // 根据设备号和块号，获取块表头
 	if (!(bh=bread(inode->i_dev,block)))
 		panic("unable to read i-node block");
+    // 根据inode号，获取inode在块上的数据索引
+    // 注意，上次是取整，这次是取余，所以inode号的取整表示块号，取余表示块中数据区位置
+    // 这里注意，块头是放在块的起始处，但inode不是放在文件的起始处，而是集中放在块头后边，所以才能根据inode数组类型进行索引
+    // 最后出参就是inode的内存地址
+    // 还有，这里读出的只有硬盘上inode的信息，内存区域信息是空的
 	*(struct d_inode *)inode =
 		((struct d_inode *)bh->b_data)
 			[(inode->i_num-1)%INODES_PER_BLOCK];
 	brelse(bh);
+    // 解锁inode
 	unlock_inode(inode);
 }
 
+// 写入磁盘
 static void write_inode(struct m_inode * inode)
 {
 	struct super_block * sb;
 	struct buffer_head * bh;
 	int block;
 
+    // 加锁inode
 	lock_inode(inode);
+    // 如果是无效inode，则解锁inode，返回
 	if (!inode->i_dirt || !inode->i_dev) {
 		unlock_inode(inode);
 		return;
 	}
+    // 获取超级块
 	if (!(sb=get_super(inode->i_dev)))
 		panic("trying to write inode without device");
+    // 计算当前inode节点的逻辑块号
 	block = 2 + sb->s_imap_blocks + sb->s_zmap_blocks +
 		(inode->i_num-1)/INODES_PER_BLOCK;
 	if (!(bh=bread(inode->i_dev,block)))
@@ -331,6 +381,7 @@ static void write_inode(struct m_inode * inode)
 	((struct d_inode *)bh->b_data)
 		[(inode->i_num-1)%INODES_PER_BLOCK] =
 			*(struct d_inode *)inode;
+    // 标记为已修改
 	bh->b_dirt=1;
 	inode->i_dirt=0;
 	brelse(bh);
