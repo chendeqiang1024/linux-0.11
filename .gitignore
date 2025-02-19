@@ -1,2 +1,10 @@
-*.vscode
+*.DS_Store
 *.swp
+*.log
+*.o
+*.a
+*.exe
+*.vscode
+*tags
+*TAGS
+
