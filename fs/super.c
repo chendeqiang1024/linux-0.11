@@ -288,41 +288,54 @@ int sys_mount(char * dev_name, char * dir_name, int rw_flag)
 	return 0;			/* we do that in umount */
 }
 
+// 挂载根文件系统
 void mount_root(void)
 {
 	int i,free;
 	struct super_block * p;
 	struct m_inode * mi;
 
+    // 只支持32字节的inode类型
 	if (32 != sizeof (struct d_inode))
 		panic("bad i-node size");
+    // 初始化文件表中文件数量为0
 	for(i=0;i<NR_FILE;i++)
 		file_table[i].f_count=0;
+    // 根文件系统是否在软盘上
 	if (MAJOR(ROOT_DEV) == 2) {
 		printk("Insert root floppy and press ENTER");
 		wait_for_keypress();
 	}
+    // 初始化所有磁盘
 	for(p = &super_block[0] ; p < &super_block[NR_SUPER] ; p++) {
 		p->s_dev = 0;
 		p->s_lock = 0;
 		p->s_wait = NULL;
 	}
+    // 获取根设备的超级块
 	if (!(p=read_super(ROOT_DEV)))
 		panic("Unable to mount root");
+    // 获取第一个inode
 	if (!(mi=iget(ROOT_DEV,ROOT_INO)))
 		panic("Unable to read root i-node");
+    // 被以下三个地方引用了，第一次在哪被引用的？
 	mi->i_count += 3 ;	/* NOTE! it is logically used 4 times, not 1 */
+    // 设置超级块的根节点
 	p->s_isup = p->s_imount = mi;
+    // 设置当前进程的工作目录
 	current->pwd = mi;
+    // 设置当前进程的根目录，根目录可以不是根节点，这样就能chroot了
 	current->root = mi;
 	free=0;
 	i=p->s_nzones;
+    // 检测zmap空闲量并打印
 	while (-- i >= 0)
 		if (!set_bit(i&8191,p->s_zmap[i>>13]->b_data))
 			free++;
 	printk("%d/%d free blocks\n\r",free,p->s_nzones);
 	free=0;
 	i=p->s_ninodes+1;
+    // 检测imap空闲量并打印
 	while (-- i >= 0)
 		if (!set_bit(i&8191,p->s_imap[i>>13]->b_data))
 			free++;
