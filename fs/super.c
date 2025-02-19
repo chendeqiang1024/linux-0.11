@@ -19,11 +19,13 @@ int sync_dev(int dev);
 void wait_for_keypress(void);
 
 /* set_bit uses setb, as gas doesn't recognize setc */
+// 虽然是set_bit，但实际是get_bit，返回当前值
 #define set_bit(bitnr,addr) ({ \
 register int __res __asm__("ax"); \
 __asm__("bt %2,%3;setb %%al":"=a" (__res):"a" (0),"r" (bitnr),"m" (*(addr))); \
 __res; })
 
+// 能够挂载NR_SUPER=8个文件系统
 struct super_block super_block[NR_SUPER];
 /* this is initialized in init/main.c */
 int ROOT_DEV = 0;
@@ -53,17 +55,21 @@ static void wait_on_super(struct super_block * sb)
 	sti();
 }
 
+// 获取内存中超级块
 struct super_block * get_super(int dev)
 {
 	struct super_block * s;
 
 	if (!dev)
 		return NULL;
+    // 初始化为超级块数组0号索引
 	s = 0+super_block;
 	while (s < NR_SUPER+super_block)
+        // 找到设备号匹配的超级块
 		if (s->s_dev == dev) {
 			wait_on_super(s);
 			if (s->s_dev == dev)
+                // 返回超级块地址
 				return s;
 			s = 0+super_block;
 		} else
@@ -71,32 +77,42 @@ struct super_block * get_super(int dev)
 	return NULL;
 }
 
+// 释放内存中设备超级块
 void put_super(int dev)
 {
 	struct super_block * sb;
 	struct m_inode * inode;
 	int i;
 
+    // 根文件系统不能被释放
 	if (dev == ROOT_DEV) {
 		printk("root diskette changed: prepare for armageddon\n\r");
 		return;
 	}
+    // 获取设备的超级块
 	if (!(sb = get_super(dev)))
 		return;
+    // 如果有挂载节点则返回
 	if (sb->s_imount) {
 		printk("Mounted disk changed - tssk, tssk\n\r");
 		return;
 	}
+    // 加锁
 	lock_super(sb);
+    // 设备号清0
 	sb->s_dev = 0;
+    // 释放i节点
 	for(i=0;i<I_MAP_SLOTS;i++)
 		brelse(sb->s_imap[i]);
+    // 释放块
 	for(i=0;i<Z_MAP_SLOTS;i++)
 		brelse(sb->s_zmap[i]);
+    // 解锁
 	free_super(sb);
 	return;
 }
 
+// 读取物理超级块
 static struct super_block * read_super(int dev)
 {
 	struct super_block * s;
@@ -105,50 +121,64 @@ static struct super_block * read_super(int dev)
 
 	if (!dev)
 		return NULL;
+    // 是否更新过磁盘
 	check_disk_change(dev);
+    // 获取超级块
 	if (s = get_super(dev))
 		return s;
 	for (s = 0+super_block ;; s++) {
+        // 数组没有空位则返回
 		if (s >= NR_SUPER+super_block)
 			return NULL;
+        // 数组有空位则跳出循环
 		if (!s->s_dev)
 			break;
 	}
+    // 设置超级块的内存属性
 	s->s_dev = dev;
 	s->s_isup = NULL;
 	s->s_imount = NULL;
 	s->s_time = 0;
 	s->s_rd_only = 0;
 	s->s_dirt = 0;
+    // 加锁超级块
 	lock_super(s);
+    // 将超级块读入缓冲区
 	if (!(bh = bread(dev,1))) {
 		s->s_dev=0;
 		free_super(s);
 		return NULL;
 	}
+    // 设备超级块中非内存属性
 	*((struct d_super_block *) s) =
 		*((struct d_super_block *) bh->b_data);
 	brelse(bh);
+    // 判断魔数
 	if (s->s_magic != SUPER_MAGIC) {
 		s->s_dev = 0;
 		free_super(s);
 		return NULL;
 	}
+    // 清空位图
 	for (i=0;i<I_MAP_SLOTS;i++)
 		s->s_imap[i] = NULL;
 	for (i=0;i<Z_MAP_SLOTS;i++)
 		s->s_zmap[i] = NULL;
+    // 跳过前2个块
 	block=2;
+    // 分配i节点位图
 	for (i=0 ; i < s->s_imap_blocks ; i++)
 		if (s->s_imap[i]=bread(dev,block))
 			block++;
 		else
 			break;
+    // 分配块位图
 	for (i=0 ; i < s->s_zmap_blocks ; i++)
 		if (s->s_zmap[i]=bread(dev,block))
 			block++;
 		else
 			break;
+    // 如果分配错了，就释放并返回
 	if (block != 2+s->s_imap_blocks+s->s_zmap_blocks) {
 		for(i=0;i<I_MAP_SLOTS;i++)
 			brelse(s->s_imap[i]);
@@ -158,41 +188,60 @@ static struct super_block * read_super(int dev)
 		free_super(s);
 		return NULL;
 	}
+    // inode和zone的第0位不用
+    // 因为获取inode时成功返回inode号，失败返回0，但是如果成功获取0号也会返回0,
+    // 产生了冲突，所以第0号不用
 	s->s_imap[0]->b_data[0] |= 1;
 	s->s_zmap[0]->b_data[0] |= 1;
 	free_super(s);
 	return s;
 }
 
+// 卸载文件系统
 int sys_umount(char * dev_name)
 {
 	struct m_inode * inode;
 	struct super_block * sb;
 	int dev;
 
+    // 根据设备名获取inode
 	if (!(inode=namei(dev_name)))
 		return -ENOENT;
+    // 获取第一个逻辑块，第一个逻辑块存储的是设备号
 	dev = inode->i_zone[0];
+    // 不是块设备，则释放inode并返回错误
 	if (!S_ISBLK(inode->i_mode)) {
 		iput(inode);
 		return -ENOTBLK;
 	}
+    // 如果是块设备，则释放inode并继续
 	iput(inode);
+    // 不允许卸载根文件系统
 	if (dev==ROOT_DEV)
 		return -EBUSY;
+    // 获取超级块，如果没有挂载点则报错
 	if (!(sb=get_super(dev)) || !(sb->s_imount))
 		return -ENOENT;
+    // 如果挂载点的挂载标记位为空，则打印警告，重复卸载
 	if (!sb->s_imount->i_mount)
 		printk("Mounted inode has i_mount=0\n");
+    // 如果设备仍被使用，则返回错误
 	for (inode=inode_table+0 ; inode<inode_table+NR_INODE ; inode++)
 		if (inode->i_dev==dev && inode->i_count)
 				return -EBUSY;
+    // 挂载标记清零
 	sb->s_imount->i_mount=0;
+    // 释放挂载点inode，这会清空原文件内容吗？
 	iput(sb->s_imount);
+    // 清空指针
 	sb->s_imount = NULL;
+    // 释放根inode 
 	iput(sb->s_isup);
+    // 清空指针
 	sb->s_isup = NULL;
+    // 释放超级块
 	put_super(dev);
+    // 同步设备
 	sync_dev(dev);
 	return 0;
 }

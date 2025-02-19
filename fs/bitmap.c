@@ -6,6 +6,8 @@
 
 /* bitmap.c contains the code that handles the inode and block bitmaps */
 // bitmap.c包含了处理inode位图和块位图的函数
+// 磁盘的获取和重置都是操作位图来控制的，而不是清理数据区
+// 引导块 + 超级块 + inode位图 + 逻辑块位图
 #include <string.h>
 
 #include <linux/sched.h>
