@@ -185,11 +185,13 @@ static int _bmap(struct m_inode * inode,int block /*块号，不是块数量*/,i
 	return i;
 }
 
+// 映射盘块，但不创建
 int bmap(struct m_inode * inode,int block)
 {
 	return _bmap(inode,block,0);
 }
 
+// 映射盘块，没有时则创建新块
 int create_block(struct m_inode * inode, int block)
 {
 	return _bmap(inode,block,1);
@@ -201,36 +203,47 @@ void iput(struct m_inode * inode)
 	if (!inode)
 		return;
 	wait_on_inode(inode);
+    // 如果没有进程在使用该文件，则返回
 	if (!inode->i_count)
 		panic("iput: trying to free free inode");
+    // 如果是管道
 	if (inode->i_pipe) {
+        // 唤醒等待进程
 		wake_up(&inode->i_wait);
+        // 如果再没有等待进程，则返回
 		if (--inode->i_count)
 			return;
+        // 释放页
 		free_page(inode->i_size);
+        // 复位标志位
 		inode->i_count=0;
 		inode->i_dirt=0;
 		inode->i_pipe=0;
 		return;
 	}
+    // 如果设备号为0，说明失效了，返回
 	if (!inode->i_dev) {
 		inode->i_count--;
 		return;
 	}
 	if (S_ISBLK(inode->i_mode)) {
+        // zone[0]存放的是设备号
 		sync_dev(inode->i_zone[0]);
 		wait_on_inode(inode);
 	}
 repeat:
+    // 有进程在使用，则返回
 	if (inode->i_count>1) {
 		inode->i_count--;
 		return;
 	}
+    // 硬链接数为0，则返回
 	if (!inode->i_nlinks) {
 		truncate(inode);
 		free_inode(inode);
 		return;
 	}
+    // 有修改内容，则写磁盘
 	if (inode->i_dirt) {
 		write_inode(inode);	/* we can sleep - so do again */
 		wait_on_inode(inode);
@@ -240,12 +253,15 @@ repeat:
 	return;
 }
 
+// 获取一个空inode
 struct m_inode * get_empty_inode(void)
 {
 	struct m_inode * inode;
 	static struct m_inode * last_inode = inode_table;
 	int i;
 
+    // 找到一个没有进程在用，没有被修改，没有被锁定的inode
+    // 为啥不判断硬链接数呢？
 	do {
 		inode = NULL;
 		for (i = NR_INODE; i ; i--) {
@@ -257,6 +273,7 @@ struct m_inode * get_empty_inode(void)
 					break;
 			}
 		}
+        // 没找到则报错返回
 		if (!inode) {
 			for (i=0 ; i<NR_INODE ; i++)
 				printk("%04x: %6d\t",inode_table[i].i_dev,
@@ -269,27 +286,36 @@ struct m_inode * get_empty_inode(void)
 			wait_on_inode(inode);
 		}
 	} while (inode->i_count);
+    // 找到之后清空其内存
 	memset(inode,0,sizeof(*inode));
+    // 引用计数+1
 	inode->i_count = 1;
 	return inode;
 }
 
+// 获取管道inode
 struct m_inode * get_pipe_inode(void)
 {
 	struct m_inode * inode;
 
+    // 找一个空的inode
 	if (!(inode = get_empty_inode()))
 		return NULL;
+    // 获取一个空闲内存页
 	if (!(inode->i_size=get_free_page())) {
 		inode->i_count = 0;
 		return NULL;
 	}
+    // 引用计数设置为2，因为有两个进程要使用它
 	inode->i_count = 2;	/* sum of readers/writers */
+    // 将zone[0]和zone[1]设为0，why？
 	PIPE_HEAD(*inode) = PIPE_TAIL(*inode) = 0;
+    // 管道标志位设为1
 	inode->i_pipe = 1;
 	return inode;
 }
 
+// 获取inode节点
 struct m_inode * iget(int dev,int nr)
 {
 	struct m_inode * inode, * empty;
