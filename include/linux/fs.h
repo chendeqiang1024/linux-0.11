@@ -65,9 +65,7 @@ __asm__("incl %0\n\tandl $4095,%0"::"m" (head))
 
 typedef char buffer_block[BLOCK_SIZE];
 
-/* 高速缓冲区按1k大小划分为块，每块缓冲区的开始都是缓冲区表头，用于描述块缓冲区的属性
-   内存划分和磁盘划分是分开的
-*/
+/* 高速缓冲区按1k大小划分为块，每块缓冲区的开始都是缓冲区头，用于描述块属性 */
 struct buffer_head {
 	char * b_data;			/* 数据块地址，大小为1024字节，pointer to data block (1024 bytes) */
 	unsigned long b_blocknr;	/* 数据块编号，block number */
@@ -101,18 +99,18 @@ struct m_inode {
 	unsigned long i_mtime;		    // 文件修改时间
 	unsigned char i_gid;		    // 组id
 	unsigned char i_nlinks;		    // 硬链接数
-	unsigned short i_zone[9]; 	    // 该文件映射在逻辑块号的数组，0-7个是直接索引，8是一级间接索引，9是二级间接索引
-/* these are in memory also */
+	unsigned short i_zone[9]; 	    // 块映射，0-7个是直接索引，8是一级间接索引，9是二级间接索引
+/* these are in memory also */ 
 	struct task_struct * i_wait;    // 等待进程的指针，每次只能保存一个等待进程
 	unsigned long i_atime;          // 最后访问时间
 	unsigned long i_ctime;          // 最后更改时间
-	unsigned short i_dev;           // 设备号，包括分区
+	unsigned short i_dev;           // 设备号
 	unsigned short i_num;           // inode号
-	unsigned short i_count;         // inode引用计数
-	unsigned char i_lock;           // inode锁定状态
+	unsigned short i_count;         // 引用计数
+	unsigned char i_lock;           // 锁定状态
 	unsigned char i_dirt;           // 是否已修改
 	unsigned char i_pipe;           // 是否是管道
-	unsigned char i_mount;          // 是否是挂载点
+	unsigned char i_mount;          // 是否是是挂载的文件系统
 	unsigned char i_seek;           // 当前读写位置
 	unsigned char i_update;         // 是否更新
 };
@@ -159,8 +157,11 @@ struct d_super_block {
 	unsigned short s_magic;
 };
 
+// 目录项
 struct dir_entry {
+    // 文件节点号
 	unsigned short inode;
+    // 文件名
 	char name[NAME_LEN];
 };
 

@@ -249,6 +249,7 @@ repeat:
 		wait_on_inode(inode);
 		goto repeat;
 	}
+    // 释放inode，就是减少引用计数
 	inode->i_count--;
 	return;
 }
@@ -315,34 +316,46 @@ struct m_inode * get_pipe_inode(void)
 	return inode;
 }
 
-// 获取inode节点
+// 读取/创建inode节点到内存中
 struct m_inode * iget(int dev,int nr)
 {
 	struct m_inode * inode, * empty;
 
 	if (!dev)
 		panic("iget with dev==0");
+    // 获取一个空的inode
 	empty = get_empty_inode();
+    // inode指向inode位图
 	inode = inode_table;
+    // 遍历inode位图
 	while (inode < NR_INODE+inode_table) {
+        // 匹配设备号和节点号
 		if (inode->i_dev != dev || inode->i_num != nr) {
 			inode++;
 			continue;
 		}
+        // 匹配成功，则等待节点
 		wait_on_inode(inode);
+        // 如果资源变更了，则重新找
 		if (inode->i_dev != dev || inode->i_num != nr) {
 			inode = inode_table;
 			continue;
 		}
+        // 引用计数+1
 		inode->i_count++;
+        // 如果是挂载系统
 		if (inode->i_mount) {
 			int i;
 
+            // 查找挂载系统的盘号
 			for (i = 0 ; i<NR_SUPER ; i++)
-				if (super_block[i].s_imount==inode)
+				// 如果找到了挂载盘，则跳出
+                if (super_block[i].s_imount==inode)
 					break;
-			if (i >= NR_SUPER) {
-				printk("Mounted inode hasn't got sb\n");
+                // 如果没找到，则报错
+			    if (i >= NR_SUPER) {
+				    printk("Mounted inode hasn't got sb\n");
+                // 释放空inode节点
 				if (empty)
 					iput(empty);
 				return inode;
@@ -353,16 +366,20 @@ struct m_inode * iget(int dev,int nr)
 			inode = inode_table;
 			continue;
 		}
+        // 找到了，就把空节点释放掉
 		if (empty)
 			iput(empty);
 		return inode;
 	}
 	if (!empty)
 		return (NULL);
+    // 如果没找到inode，则使用empty创建inode
 	inode=empty;
 	inode->i_dev = dev;
 	inode->i_num = nr;
+    // 将inode加载到内存
 	read_inode(inode);
+    // 返回inode
 	return inode;
 }
 

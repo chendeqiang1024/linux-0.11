@@ -28,6 +28,8 @@
 
 extern int end;
 struct buffer_head * start_buffer = (struct buffer_head *) &end;
+// 这就是缓冲区，所以缓冲区就是内核直接创建的数组
+// 这个数组的特性是，存在于内核空间，用户空间无法访问到
 struct buffer_head * hash_table[NR_HASH];
 static struct buffer_head * free_list;
 static struct task_struct * buffer_wait = NULL;
@@ -170,6 +172,7 @@ static inline void insert_into_queues(struct buffer_head * bh)
 	bh->b_next->b_prev = bh;
 }
 
+// 获取一个块缓冲区
 static struct buffer_head * find_buffer(int dev, int block)
 {		
 	struct buffer_head * tmp;
@@ -287,25 +290,37 @@ void brelse(struct buffer_head * buf)
 	if (!buf)
 		return;
 	wait_on_buffer(buf);
+    // 引用计数-1
 	if (!(buf->b_count--))
 		panic("Trying to free free buffer");
 	// 唤醒等待进程
 	wake_up(&buffer_wait);
 }
 
-/*
- * bread() reads a specified block and returns the buffer that contains
- * it. It returns NULL if the block was unreadable.
+/* [读入设备块到缓冲区]
+ *
+ * 在 Linux 文件系统中，磁盘被划分为固定大小的块（block），通常为 1024 字节（1KB）或更大。
+ * 文件系统通过块来读写磁盘数据，而不是直接操作字节。
+ * 为了提高性能，Linux 内核会将磁盘块缓存到内存中，这样可以减少磁盘 I/O 操作的次数。
+ * buffer_head 就是用来管理这些磁盘块缓存的数据结构。
+ *
+ * 每个 buffer_head 结构对应一个磁盘块的缓存副本。它保存了磁盘块的内容以及与该块相关的元信息。
+ * buffer_head 包含了许多标志（flags），用于跟踪块的状态，例如：
+ * - 是否已经被读取到内存中。
+ * - 是否有未写入磁盘的脏数据（dirty data）。
+ * - 是否正在被读取或写入。
  */
-// 读入设备内容到缓冲区
 struct buffer_head * bread(int dev,int block)
 {
 	struct buffer_head * bh;
 
+    // 获取块头
 	if (!(bh=getblk(dev,block)))
 		panic("bread: getblk returned NULL\n");
-	if (bh->b_uptodate)
+	// 如果已同步，则返回
+    if (bh->b_uptodate)
 		return bh;
+    // 如果未同步，则进行写操作
 	ll_rw_block(READ,bh);
 	wait_on_buffer(bh);
 	if (bh->b_uptodate)
