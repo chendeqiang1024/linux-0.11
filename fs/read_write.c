@@ -52,6 +52,8 @@ int sys_lseek(unsigned int fd,off_t offset, int origin)
 	return file->f_pos;
 }
 
+// 内核级系统调用，read()通过系统调用号，触发此系统调用函数
+// 按面向对象思想来说，此处是接口层
 int sys_read(unsigned int fd,char * buf,int count)
 {
 	struct file * file;
@@ -63,12 +65,16 @@ int sys_read(unsigned int fd,char * buf,int count)
 		return 0;
 	verify_area(buf,count);
 	inode = file->f_inode;
+    // 如果是管道，则调用读管道函数
 	if (inode->i_pipe)
 		return (file->f_mode&1)?read_pipe(inode,buf,count):-EIO;
+    // 如果字符设备，则调用字符设备读函数
 	if (S_ISCHR(inode->i_mode))
 		return rw_char(READ,inode->i_zone[0],buf,count,&file->f_pos);
+    // 如果是块设备，则调用块设备读函数
 	if (S_ISBLK(inode->i_mode))
 		return block_read(inode->i_zone[0],&file->f_pos,buf,count);
+    // 如果是目录或文件，则调用地文件操作
 	if (S_ISDIR(inode->i_mode) || S_ISREG(inode->i_mode)) {
 		if (count+file->f_pos > inode->i_size)
 			count = inode->i_size - file->f_pos;

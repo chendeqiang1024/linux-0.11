@@ -135,12 +135,14 @@ int sys_chown(const char * filename,int uid,int gid)
 	return 0;
 }
 
+// open系统调用
 int sys_open(const char * filename,int flag,int mode)
 {
 	struct m_inode * inode;
 	struct file * f;
 	int i,fd;
 
+    // 获取访问模式
 	mode &= 0777 & ~current->umask;
 	for(fd=0 ; fd<NR_OPEN ; fd++)
 		if (!current->filp[fd])

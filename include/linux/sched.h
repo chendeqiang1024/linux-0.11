@@ -80,14 +80,14 @@ struct task_struct {
 	long state;	/* -1 unrunnable, 0 runnable, >0 stopped */
 	long counter; // 时间片，counter = counter / 2 + priority
 	long priority; // 优先级
-	long signal;
-	struct sigaction sigaction[32];
-	long blocked;	/* bitmap of masked signals */
+	long signal; // 收到的信号
+	struct sigaction sigaction[32]; // 信号处理函数
+	long blocked;	// 要阻塞的信号
 /* various fields */
-	int exit_code;
+	int exit_code; // 进程退出码
 	unsigned long start_code,end_code,end_data,brk,start_stack;
 	long pid,father,pgrp,session,leader;
-	unsigned short uid,euid,suid;
+	unsigned short uid,euid,suid; // 
 	unsigned short gid,egid,sgid;
 	long alarm;
 	long utime,stime,cutime,cstime,start_time;
