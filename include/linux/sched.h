@@ -87,19 +87,19 @@ struct task_struct {
 	int exit_code; // 进程退出码
 	unsigned long start_code,end_code,end_data,brk,start_stack;
 	long pid,father,pgrp,session,leader;
-	unsigned short uid,euid,suid; // 
-	unsigned short gid,egid,sgid;
-	long alarm;
-	long utime,stime,cutime,cstime,start_time;
-	unsigned short used_math;
+	unsigned short uid,euid,suid; // 用户id
+	unsigned short gid,egid,sgid; // 组id
+	long alarm; // 定时器
+	long utime,stime,cutime,cstime,start_time; // 时间
+	unsigned short used_math; // ??
 /* file system info */
-	int tty;		/* -1 if no tty, so it must be signed */
-	unsigned short umask;
-	struct m_inode * pwd;
-	struct m_inode * root;
-	struct m_inode * executable;
-	unsigned long close_on_exec;
-	struct file * filp[NR_OPEN];
+	int tty;		// 是否是tty，如果不是tty一定要设为-1
+	unsigned short umask; // 掩码
+	struct m_inode * pwd; // 当前目录
+	struct m_inode * root; // 根目录
+	struct m_inode * executable; // 当前进程的可执行文件？
+	unsigned long close_on_exec; // 关闭打开文件继承属性
+	struct file * filp[NR_OPEN]; // 打开文件描述表
 /* ldt for this task 0 - zero 1 - cs 2 - ds&ss */
 	struct desc_struct ldt[3]; // 局部描述符，保存代码段和数据段的地址
 /* tss for this task */
