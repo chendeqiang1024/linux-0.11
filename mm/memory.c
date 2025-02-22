@@ -20,6 +20,14 @@
  * Also corrected some "invalidate()"s - I wasn't doing enough of them.
  */
 
+/* 逻辑地址：
+ *   相对于段的偏移地址
+ * 线性地址：
+ *   虚拟内存空间的绝对地址
+ * 物理地址：
+ *   物理内存空间的绝对地址
+ */
+
 #include <signal.h>
 
 #include <asm/system.h>

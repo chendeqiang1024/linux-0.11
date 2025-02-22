@@ -6,8 +6,37 @@ typedef struct desc_struct {
 } desc_table[256];
 
 extern unsigned long pg_dir[1024];
-// gdt，全局描述表，依次记录内核代码段、内核数据段、进程1、进程2...等位置信息
-// ldt，局部描述表，进程内部使用的代码段、数据段等信息
+/* gdt，全局描述表，可搜索_gdt查找
+ * NULL
+ * 内核代码段
+ * 内核数据段
+ * 系统段
+ * tss0
+ * ldt0
+ * tss1
+ * ldt1
+ * tss2
+ * ldt2
+ * ...
+ *
+ * ldt，局部描述表
+ * 代码段
+ * 数据段
+ * ...
+ */
+
+/*  
+ * gdt是256项，desc_table[256]，除去NULL、内核代码段、内核数据段、系统段，
+ * 能运行的最大进程数：(256-4)/2=126个
+ * 
+ * 一个进程的虚拟内存空间是64M
+ *
+ * 所以可分配的最大地址为：
+ *   64M*126=8G
+ * Linux中最多运行进程数为NR_TASKS=64个，所以最大内存空间为：
+ *   64M*64=4G
+ */ 
+
 extern desc_table idt,gdt;
 
 #define GDT_NUL 0

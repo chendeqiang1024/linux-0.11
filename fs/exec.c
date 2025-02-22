@@ -208,7 +208,7 @@ static unsigned long change_ldt(unsigned long text_size,unsigned long * page)
     // PAGE_SIZE用来存放环境变量和参数列表
     code_limit = text_size+PAGE_SIZE -1;
     code_limit &= 0xFFFFF000;
-    // 设置代码段大小，64M
+    // 设置代码段大小，0x4000000=64M
     data_limit = 0x4000000;
     // 设置代码段基地址
     code_base = get_base(current->ldt[1]);
