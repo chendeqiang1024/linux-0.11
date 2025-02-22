@@ -6,46 +6,46 @@
 # unless it's something special (ie not a .c file).
 #
 
-AR	=gar
-AS	=gas
-LD	=gld
-LDFLAGS	=-s -x
-CC	=gcc
-CFLAGS	=-Wall -O -fstrength-reduce -fomit-frame-pointer -fcombine-regs \
-	-finline-functions -mstring-insns -nostdinc -I../include
-CPP	=gcc -E -nostdinc -I../include
+AR    =gar
+AS    =gas
+LD    =gld
+LDFLAGS    =-s -x
+CC    =gcc
+CFLAGS    =-Wall -O -fstrength-reduce -fomit-frame-pointer -fcombine-regs \
+    -finline-functions -mstring-insns -nostdinc -I../include
+CPP    =gcc -E -nostdinc -I../include
 
 .c.s:
-	$(CC) $(CFLAGS) \
-	-S -o $*.s $<
+    $(CC) $(CFLAGS) \
+    -S -o $*.s $<
 .s.o:
-	$(AS) -c -o $*.o $<
+    $(AS) -c -o $*.o $<
 .c.o:
-	$(CC) $(CFLAGS) \
-	-c -o $*.o $<
+    $(CC) $(CFLAGS) \
+    -c -o $*.o $<
 
 OBJS  = sched.o system_call.o traps.o asm.o fork.o \
-	panic.o printk.o vsprintf.o sys.o exit.o \
-	signal.o mktime.o
+    panic.o printk.o vsprintf.o sys.o exit.o \
+    signal.o mktime.o
 
 kernel.o: $(OBJS)
-	$(LD) -r -o kernel.o $(OBJS)
-	sync
+    $(LD) -r -o kernel.o $(OBJS)
+    sync
 
 clean:
-	rm -f core *.o *.a tmp_make keyboard.s
-	for i in *.c;do rm -f `basename $$i .c`.s;done
-	(cd chr_drv; make clean)
-	(cd blk_drv; make clean)
-	(cd math; make clean)
+    rm -f core *.o *.a tmp_make keyboard.s
+    for i in *.c;do rm -f `basename $$i .c`.s;done
+    (cd chr_drv; make clean)
+    (cd blk_drv; make clean)
+    (cd math; make clean)
 
 dep:
-	sed '/\#\#\# Dependencies/q' < Makefile > tmp_make
-	(for i in *.c;do echo -n `echo $$i | sed 's,\.c,\.s,'`" "; \
-		$(CPP) -M $$i;done) >> tmp_make
-	cp tmp_make Makefile
-	(cd chr_drv; make dep)
-	(cd blk_drv; make dep)
+    sed '/\#\#\# Dependencies/q' < Makefile > tmp_make
+    (for i in *.c;do echo -n `echo $$i | sed 's,\.c,\.s,'`" "; \
+        $(CPP) -M $$i;done) >> tmp_make
+    cp tmp_make Makefile
+    (cd chr_drv; make dep)
+    (cd blk_drv; make dep)
 
 ### Dependencies:
 exit.s exit.o : exit.c ../include/errno.h ../include/signal.h \
