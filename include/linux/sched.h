@@ -48,6 +48,14 @@ struct i387_struct {
     long    st_space[20];    /* 8*10 bytes for each FP-reg = 80 bytes */
 };
 
+/* 寄存器状态
+ *
+ * ax，通用寄存器
+ * cs，代码段寄存器；ds，数据段寄存器；ss，堆栈段寄存器；sp，栈顶寄存器
+ * es，额外段寄存器；fs，用户段寄存器；
+ *
+ * fs用户表示用户空间的任何地址。
+ */
 struct tss_struct {
     long    back_link;    /* 16 high bits zero */
     long    esp0;
@@ -85,13 +93,15 @@ struct task_struct {
     long blocked;    // 要阻塞的信号
 /* various fields */
     int exit_code; // 进程退出码
+    // 代码段起始位置和结束位置，数据段结束位置，brk堆起始位置，start_stack栈起始位置
     unsigned long start_code,end_code,end_data,brk,start_stack;
+    // 进程id，父进程id，组id，会话id，组长id
     long pid,father,pgrp,session,leader;
     unsigned short uid,euid,suid; // 用户id
     unsigned short gid,egid,sgid; // 组id
     long alarm; // 定时器
     long utime,stime,cutime,cstime,start_time; // 时间
-    unsigned short used_math; // ??
+    unsigned short used_math; // 使用的协处理器
 /* file system info */
     int tty;        // 是否是tty，如果不是tty一定要设为-1
     unsigned short umask; // 掩码

@@ -30,29 +30,30 @@
  *    2C(%esp) - %oldss
  */
 
- // 每个系统调用都会跳转到相应的c语言函数去执行
+// 系统调用中断时的栈布局
+// 每个系统调用都会跳转到相应的c语言函数去执行
 
 SIG_CHLD    = 17
 
-EAX        = 0x00
-EBX        = 0x04
-ECX        = 0x08
-EDX        = 0x0C
-FS        = 0x10
-ES        = 0x14
-DS        = 0x18
-EIP        = 0x1C
-CS        = 0x20
-EFLAGS        = 0x24
-OLDESP        = 0x28
-OLDSS        = 0x2C
+EAX         = 0x00
+EBX         = 0x04
+ECX         = 0x08
+EDX         = 0x0C
+FS          = 0x10
+ES          = 0x14
+DS          = 0x18
+EIP         = 0x1C
+CS          = 0x20
+EFLAGS      = 0x24
+OLDESP      = 0x28
+OLDSS       = 0x2C
 
-state    = 0        # these are offsets into the task-struct.
-counter    = 4
-priority = 8
-signal    = 12
-sigaction = 16        # MUST be 16 (=len of sigaction)
-blocked = (33*16)
+state       = 0        # these are offsets into the task-struct.
+counter     = 4
+priority    = 8
+signal      = 12
+sigaction   = 16        # MUST be 16 (=len of sigaction)
+blocked     = (33*16)
 
 # offsets within sigaction
 sa_handler = 0
