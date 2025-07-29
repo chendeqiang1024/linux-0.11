@@ -66,6 +66,7 @@ extern long startup_time;
  * bios-listing reading. Urghh.
  */
 
+// 获取CMOS时间
 #define CMOS_READ(addr) ({ \
 outb_p(0x80|addr,0x70); \
 inb_p(0x71); \
@@ -73,6 +74,7 @@ inb_p(0x71); \
 
 #define BCD_TO_BIN(val) ((val)=((val)&15) + ((val)>>4)*10)
 
+// 时间初始化，设置全局变量startup_time
 static void time_init(void)
 {
     struct tm time;
@@ -109,57 +111,47 @@ void main(void)        /* This really IS void, no error here. */
  */
      ROOT_DEV = ORIG_ROOT_DEV;
      drive_info = DRIVE_INFO;
-    memory_end = (1<<20) + (EXT_MEM_K<<10);
-    memory_end &= 0xfffff000;
+    memory_end = (1<<20) + (EXT_MEM_K<<10); // 跳过低端的1MB内存（用于 BIOS、ROM 等）
+    memory_end &= 0xfffff000; // 4K页对齐
     if (memory_end > 16*1024*1024)
-        memory_end = 16*1024*1024;
-    if (memory_end > 12*1024*1024) 
+        memory_end = 16*1024*1024; // 该版本只支持16M内存
+    if (memory_end > 12*1024*1024)  // 设置内核缓冲区大小，内存越大，缓冲区越大。12M->4M，6M->2M
         buffer_memory_end = 4*1024*1024;
     else if (memory_end > 6*1024*1024)
         buffer_memory_end = 2*1024*1024;
     else
         buffer_memory_end = 1*1024*1024;
-    main_memory_start = buffer_memory_end;
+    main_memory_start = buffer_memory_end; // 主存从缓冲区结束开始
 #ifdef RAMDISK
     main_memory_start += rd_init(main_memory_start, RAMDISK*1024);
 #endif
+	// 初始化内存
     mem_init(main_memory_start,memory_end);
-    // 中断初始化，绑定中断号与中断回调函数
+    // 初始化中断
     trap_init();
+	// 初始化块设备
     blk_dev_init();
+	// 初始化字符设备
     chr_dev_init();
+	// 初始化控制台设备
     tty_init();
     // 设置开机时间
     time_init();
     // 初始化进程0
     sched_init();
+	// 初始化缓冲区
     buffer_init(buffer_memory_end);
+	// 初始化硬盘
     hd_init();
+	// 初始化软盘
     floppy_init();
+	// 打开中断
     sti();
-    /*  Linux操作系统规定，除进程0之外，所有用户空间进程都要由一个已有进程在3特权级下创建。 
-        在Linux0.11中，进程0的代码和数据都是由操作系统的设计者写在内核代码、数据区，
-        并且，此前处在0特权级，严格说还不是真正意义上的进程。
-        为了遵守规则，在进程0正式创建进程1之前，要将进程0由0特权级转变为3特权级。
-        方法是调用move_ to_ user_ mode()函数，模仿中断返回动作，
-        实现进程0的特权级从0转变为3。
-    */
-    /*  IRET(interrupt return)中断返回，
-        IRET指令将推入堆栈的段地址和偏移地址弹出，使程序返回到原来发生中断的地方。
-        其作用是从中断中恢复中断前的状态，具体作用有如下三点：
-        1.恢复IP(instruction pointer)：（IP）←（（SP）+1:（SP）），（SP）←（SP）+2
-        2.恢复CS(code segment)：（CS）←（（SP）+1:（SP）），（SP）←（SP）+2
-        3.恢复中断前的PSW(program status word),即恢复中断前的标志寄存器的状态。
-          （FR）←（（SP）+1:（SP）），（SP）←（SP）+2
-        4.恢复ESP（返回权限发生变化）
-        5.恢复SS（返回权限发生变化）
-    */
-    /*  初始化进程0后，将进程0的代码段和数据段转移到用户空间，使进程0成为用户态进程
-    */
+	// 切换到用户态
     move_to_user_mode();
     // 创建进程1
     if (!fork()) {        /* we count on this going ok */
-        // 在进程1中执行init函数
+        // 进程1中执行初始化函数
         init();
     }
 /*
@@ -169,7 +161,7 @@ void main(void)        /* This really IS void, no error here. */
  * can run). For task0 'pause()' just means we go check if some other
  * task can run, and if not we return here.
  */
-    // 进程0无限等待，当没有进程可执行时，会来到这里执行
+	// 暂停进程会将进程移除可执行队列，如果可执行队列为空，则激活进程0来执行
     for(;;) pause();
 }
 
