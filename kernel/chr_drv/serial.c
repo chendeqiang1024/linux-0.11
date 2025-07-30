@@ -34,12 +34,17 @@ static void init(int port)
     (void)inb(port);    /* read data port to reset things (?) */
 }
 
+// 串口初始化函数
 void rs_init(void)
 {
+	// 初始化串口1的中断请求
     set_intr_gate(0x24,rs1_interrupt);
+	// 初始化串口2的中断请求
     set_intr_gate(0x23,rs2_interrupt);
+	// 初始化读队列
     init(tty_table[1].read_q.data);
     init(tty_table[2].read_q.data);
+	// 启用 IRQ3 的中断
     outb(inb_p(0x21)&0xE7,0x21);
 }
 

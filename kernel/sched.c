@@ -23,19 +23,25 @@
 #define _S(nr) (1<<((nr)-1))
 #define _BLOCKABLE (~(_S(SIGKILL) | _S(SIGSTOP)))
 
-// 输出进程的pid、状态和剩余栈空间大小
+// 查看任务信息
 void show_task(int nr,struct task_struct * p)
 {
+	// 任务块固定为4K，减去任务结构体大小，就是剩余可用空间，也就是栈大小
     int i,j = 4096-sizeof(struct task_struct);
 
+	// 显示任务编号，pid和运行状态
     printk("%d: pid=%d, state=%d, ",nr,p->pid,p->state);
     i=0;
+	// p+1表示任务结构体的下一个地址
+	// 转换为char指针，开始从下到上索引，查找空指针，也就是剩余可用空间
+	// i用于统计剩余字节数
     while (i<j && !((char *)(p+1))[i])
         i++;
+	// 显示剩余可用空间
     printk("%d (of %d) chars free in kernel stack\n\r",i,j);
 }
 
-// 打印所有进程状态
+// 查看所有任务信息
 void show_stat(void)
 {
     int i;
@@ -52,12 +58,15 @@ extern void mem_use(void);
 extern int timer_interrupt(void);
 extern int system_call(void);
 
+// 任务块，使用stack[PAGE_SIZE]可以将任务块固定为1个页大小
+// 当然，task大小不会超过1页
+// 所以这个设计可以保证任务块大小固定为1页
 union task_union {
     struct task_struct task;
     char stack[PAGE_SIZE];
 };
 
-// 进程0
+// 初始化进程0
 static union task_union init_task = {INIT_TASK,};
 
 // jiffies，系统滴答时钟，每隔10ms滴答一次，并引发定时器中断
@@ -70,8 +79,11 @@ struct task_struct *last_task_used_math = NULL;
 
 struct task_struct * task[NR_TASKS] = {&(init_task.task), };
 
+// 声明用户栈，右移2位相当于除以4，注意移位速度比除法快
+// 不知道为什么是long类型，反正这个数组表示的是存储long类型，元素个数为4K/4，数组大小为4K
 long user_stack [ PAGE_SIZE>>2 ] ;
 
+// 初始化栈的地址为用户栈的最后一个元素地址，也就是说栈是从高往低走的
 struct {
     long * a;
     short b;
@@ -108,7 +120,7 @@ void math_state_restore()
  * tasks can run. It can not be killed, and it cannot sleep. The 'state'
  * information in task[0] is never used.
  */
-// 进程调度函数
+// 调度函数
 void schedule(void)
 {
     int i,next,c;
@@ -116,23 +128,23 @@ void schedule(void)
 
 /* check alarm, wake up any interruptible tasks that have got a signal */
 
+	// 遍历任务列表
+	// 这么长的代码都不加花括号，可真行！！
     for(p = &LAST_TASK ; p > &FIRST_TASK ; --p)
+		// 如果有任务
         if (*p) {
-            // 当滴答时钟大于定时器计数值时，触发定时器
-            // 滴答时钟是累加的，定时器是累减的
-            // 定时器设置时，肯定是比当前进程时间大的，
-            // 定时器不受进程调度控制，始终是根据RTC计数的，
-            // 而进程时间只有在调度时才会计数，
-            // 所以这里的意思是，当执行调度函数时，检查所有进程的定时器，唤醒他们
+			// 查看定时器值
+			// 定时器设置的值是滴答值，所以如果定时器的到期值比当前滴答值小，就说明到期了
+			// 设置定时器信号，并重置定时器
             if ((*p)->alarm && (*p)->alarm < jiffies) {
                     (*p)->signal |= (1<<(SIGALRM-1));
                     (*p)->alarm = 0;
                 }
-            // 除了BLOCKABLE信号，如果有其他信号，且进程是可中断状态，则标记为就绪状态
+			// 如果任务的信号掩码中包含未被屏蔽的信号，并且任务处于可中断状态，则将任务的状态设置为运行状态（TASK_RUNNING）。
             if (((*p)->signal & ~(_BLOCKABLE & (*p)->blocked)) &&
             (*p)->state==TASK_INTERRUPTIBLE)
                 (*p)->state=TASK_RUNNING;
-        }
+		}
 
 /* this is the scheduler proper: */
     // 选择下一个该调度的进程
@@ -141,27 +153,32 @@ void schedule(void)
         next = 0;
         i = NR_TASKS;
         p = &task[NR_TASKS];
-        // 遍历查找计数值最大的进程
+        // 遍历任务
         while (--i) {
+			// 是空就跳过
             if (!*--p)
                 continue;
+			// 如果任务是可运行状态
+			// 查找最大计数值的任务
             if ((*p)->state == TASK_RUNNING && (*p)->counter > c)
                 c = (*p)->counter, next = i;
         }
-        // 如果有可执行的进程，退出循环
+        // 如果有任务还有剩余时间片，则退出进行切换任务
         if (c) break;
-        // 如果所有进程的时间片都用完了，那么就重新分配时间片
-        // 这里保证了每个进程都会得到执行时间
+		// 如果所有任务的时间片都是0，则遍历任务列表，重新分配计数值
         for(p = &LAST_TASK ; p > &FIRST_TASK ; --p)
             if (*p)
+				// 为啥要右移1位，不是时间片为0了吗
+				// 将任务的计数值分配为优先级数值
                 (*p)->counter = ((*p)->counter >> 1) +
                         (*p)->priority;
     }
-    // 进程切换
+    // 任务切换
     switch_to(next);
 }
 
-// 可中断睡眠
+// 暂停任务，Ctrl+C
+// 可中断状态就是可以被修改状态？
 int sys_pause(void)
 {
     current->state = TASK_INTERRUPTIBLE;
@@ -169,31 +186,34 @@ int sys_pause(void)
     return 0;
 }
 
-// 不可中断睡眠
-// 这个睡眠函数很奇怪，为什么每次后一个等待进程会唤醒前一个进程？
+// 不可中断睡眠，常用于同步唤醒所有等待任务
+// sleep_on 使用 隐式栈结构 管理等待队列，入参是等待队列，但他只保存最后一个任务的指针，
+// 唤醒时使用wake_up()函数，这会首先唤醒最后一个任务，然后执行schedule()以后的代码，开始递归唤醒上一个任务
 void sleep_on(struct task_struct **p)
 {
     struct task_struct *tmp;
 
-    // 如果等待队列是空，则返回
+	// 没有等待队列则退出
     if (!p)
         return;
-    // 如果是0号进程，则退出
+	// 0号进程不可睡眠
     if (current == &(init_task.task))
         panic("task[0] trying to sleep");
-    // 保存旧的等待进程
+	// 缓存队头
     tmp = *p;
-    // 将等待进程设置为当前进程
+	// 设置队头为当前任务
     *p = current;
-    // 当前进程设置为不可中断状态，只能被wake_up唤醒
+	// 将当前任务设置为不可中断状态
     current->state = TASK_UNINTERRUPTIBLE;
-    // 重新调度进程
+	// 开始下一轮调度，因为当前任务不在调度状态，所以后面的代码执行不到了
+	// 就因为后边的代码暂停了，所以形成了隐式链表
     schedule();
-    // 如果有旧的进程在等待资源，则将状态从不可中断状态设置为就绪状态
+	// 如果tmp为空，表示链表遍历完毕
     if (tmp)
         tmp->state=0;
 }
 
+// 可中断睡眠，和上一个差不多
 void interruptible_sleep_on(struct task_struct **p)
 {
     struct task_struct *tmp;
@@ -215,11 +235,10 @@ repeat:    current->state = TASK_INTERRUPTIBLE;
         tmp->state=0;
 }
 
-// 唤醒进程
+// 唤醒任务
 void wake_up(struct task_struct **p)
 {
-    // 将进程从不可中断状态，设为就绪状态
-    // 再次证明，只能唤醒一个进程
+	// 将任务队列中最后一个任务状态设置为可运行状态
     if (p && *p) {
         (**p).state=0;
         *p=NULL;
@@ -296,23 +315,27 @@ void do_floppy_timer(void)
 
 #define TIME_REQUESTS 64
 
-// next_timer，定时器链表
+// 定时器链表
 static struct timer_list {
     long jiffies;
     void (*fn)();
     struct timer_list * next;
 } timer_list[TIME_REQUESTS], * next_timer = NULL;
 
+// 设置定时器
 void add_timer(long jiffies, void (*fn)(void))
 {
     struct timer_list * p;
 
     if (!fn)
         return;
+	// 关中断
     cli();
+	// 如果定时<=0，直接触发回调函数
     if (jiffies <= 0)
         (fn)();
     else {
+		// 找一个可用的索引
         for (p = timer_list ; p < timer_list + TIME_REQUESTS ; p++)
             if (!p->fn)
                 break;
@@ -322,6 +345,7 @@ void add_timer(long jiffies, void (*fn)(void))
         p->jiffies = jiffies;
         p->next = next_timer;
         next_timer = p;
+		// 排序吧应该是
         while (p->next && p->next->jiffies < p->jiffies) {
             p->jiffies -= p->next->jiffies;
             fn = p->fn;
@@ -333,6 +357,7 @@ void add_timer(long jiffies, void (*fn)(void))
             p = p->next;
         }
     }
+	// 开中断
     sti();
 }
 
@@ -420,6 +445,7 @@ int sys_nice(long increment)
     return 0;
 }
 
+// 初始化任务调度，主要是设置全局描述表
 void sched_init(void)
 {
     int i;
@@ -427,12 +453,12 @@ void sched_init(void)
 
     if (sizeof(struct sigaction) != 16)
         panic("Struct sigaction MUST be 16 bytes");
-    // 设置进程0的tss段，tss段用于保存寄存器信息，即CPU状态
+	// 写入任务状态描述符
     set_tss_desc(gdt+FIRST_TSS_ENTRY,&(init_task.task.tss));
-    // 设置进程0的ldt段，ldt段用于保存代码段和数据段的地址，因为在保护模式下，已经不能用平坦地址来标记段地址了，所以改为用table标记地址
+	// 写入任务段布局描述符
     set_ldt_desc(gdt+FIRST_LDT_ENTRY,&(init_task.task.ldt));
     p = gdt+2+FIRST_TSS_ENTRY;
-    // 初始化task数组，1-64,不包括0号进程
+    // 初始化任务队列，1-64,不包括0号进程
     for(i=1;i<NR_TASKS;i++) {
         task[i] = NULL;
         p->a=p->b=0;
@@ -440,15 +466,22 @@ void sched_init(void)
         p->a=p->b=0;
         p++;
     }
-/* Clear NT, so that we won't have troubles with that later on */
+/* Clear NT(Nested Task), so that we won't have troubles with that later on */
+	// 清除NT标志位，NT 标志用于指示当前任务是否是通过嵌套任务机制（如 CALL 指令调用任务）进入的。
+	// 如果 NT 标志被设置，表示当前任务是通过嵌套任务进入的；如果 NT 标志被清除，表示当前任务是通过普通的任务切换进入的。
     __asm__("pushfl ; andl $0xffffbfff,(%esp) ; popfl");
+	// 设置任务寄存器为0，任务寄存器不是IP寄存器，而是TR寄存器，TR寄存器指向当前任务的状态段(TSS)
     ltr(0);
+	// 设置局部描述符寄存器(LDTR)为0
+	// TR和LDTR是任务切换用的，而CS:IP是任务执行进度用的
     lldt(0);
+	// 设置时钟中断
     outb_p(0x36,0x43);        /* binary, mode 3, LSB/MSB, ch 0 */
     outb_p(LATCH & 0xff , 0x40);    /* LSB */
     outb(LATCH >> 8 , 0x40);    /* MSB */
     set_intr_gate(0x20,&timer_interrupt);
-    outb(inb_p(0x21)&~0x01,0x21);
-    // 设置系统调用中断，关联中断号和中断回调函数
+    // 启用时钟中断
+	outb(inb_p(0x21)&~0x01,0x21);
+	// 设置系统调用中断
     set_system_gate(0x80,&system_call);
 }

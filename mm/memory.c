@@ -62,27 +62,29 @@ __asm__("movl %%eax,%%cr3"::"a" (0))
 // 这些改变时也要改变head.s
 // 主内存（用户内存）的起始位置
 #define LOW_MEM 0x100000
-// 主内存大小15M
+// 主内存大小15M，因为当前版本最大内存16M，前1M用于设备信息等
 #define PAGING_MEMORY (15*1024*1024)
-// 右移12位，相当于除以2^12=4^10=4K，所以这里是计算用户空间最大页数量
+// 计算页数量，除以4K
 #define PAGING_PAGES (PAGING_MEMORY>>12)
-// 计算addr在用户空间的页号
+// 计算addr处的页数量
 #define MAP_NR(addr) (((addr)-LOW_MEM)>>12)
-// 已使用的页数
+// 标记为被使用
 #define USED 100
 
+// 计算addr是否在代码段
 // (((addr)+4095)&~4095)是向上取整4k边界
-// 这应该是要计算addr是否在代码段空间，但是小于号后边应该是(起始位置+长度)才对
+// start_code表示代码段的起始地址，是绝对地址
+// end_code表示代码段的结束地址，是相对地址
 #define CODE_SPACE(addr) ((((addr)+4095)&~4095) < \
 current->start_code + current->end_code)
 
 static long HIGH_MEMORY = 0;
 
-// 拷贝内存页
+// 内存页拷贝
 #define copy_page(from,to) \
 __asm__("cld ; rep ; movsl"::"S" (from),"D" (to),"c" (1024):"cx","di","si")
 
-// 页映射表，将物理地址的高20位作为数组索引，记录页的引用计数
+// 页位图，大小为页数量
 static unsigned char mem_map [ PAGING_PAGES ] = {0,};
 
 /*
@@ -118,7 +120,7 @@ return __res;
  * Free a page of memory at physical address 'addr'. Used by
  * 'free_page_tables()'
  */
-// 释放页
+// 释放内存页
 void free_page(unsigned long addr)
 {
     // 内核边界检测
@@ -548,12 +550,18 @@ void mem_init(long start_mem, long end_mem)
 {
     int i;
 
+	// 标记全局变量
     HIGH_MEMORY = end_mem;
+	// 初始化内存位图为已使用
     for (i=0 ; i<PAGING_PAGES ; i++)
         mem_map[i] = USED;
+	// 获取起始地址的页索引号
     i = MAP_NR(start_mem);
+	// 重设end_mem为可用内存大小
     end_mem -= start_mem;
+	// 重设end_mem为可用页数，除以4K
     end_mem >>= 12;
+	// 将可用页数的内存设置为空闲
     while (end_mem-->0)
         mem_map[i++]=0;
 }

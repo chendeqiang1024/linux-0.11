@@ -340,10 +340,14 @@ void do_hd_request(void)
         panic("unknown hd-command");
 }
 
+// 硬盘初始化
 void hd_init(void)
 {
+	// 设置请求函数
     blk_dev[MAJOR_NR].request_fn = DEVICE_REQUEST;
+	// 设置硬盘中断
     set_intr_gate(0x2E,&hd_interrupt);
+	// 启用硬盘中断
     outb_p(inb_p(0x21)&0xfb,0x21);
     outb(inb_p(0xA1)&0xbf,0xA1);
 }

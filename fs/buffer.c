@@ -396,19 +396,22 @@ struct buffer_head * breada(int dev,int first, ...)
     return (NULL);
 }
 
-// 缓冲区初始化程序
+// 初始化缓冲区
 void buffer_init(long buffer_end)
 {
     struct buffer_head * h = start_buffer;
     void * b;
     int i;
 
-    // 根据内存大小设置缓冲区起点
+	// 如果结束地址是1M，则设置缓冲区大小为640K
     if (buffer_end == 1<<20)
         b = (void *) (640*1024);
     else
         b = (void *) buffer_end;
-    // 按1k块初始化缓冲区
+	// 初始化缓冲区
+	// b是缓冲区结束地址，h是缓冲区头，一个缓冲区占用1块大小
+	// 缓冲区头集中放在缓冲区起始处，所以缓冲区头h从下往上写，缓冲区块b从上往下初始化
+	// 循环结束条件是：下一个初始化块地址小于下一个缓冲区头地址
     while ( (b -= BLOCK_SIZE) >= ((void *) (h+1)) ) {
         h->b_dev = 0;
         h->b_dirt = 0;
@@ -419,19 +422,22 @@ void buffer_init(long buffer_end)
         h->b_next = NULL;
         h->b_prev = NULL;
         h->b_data = (char *) b;
-        // 创建空闲链表
         h->b_prev_free = h-1;
         h->b_next_free = h+1;
         h++;
         NR_BUFFERS++;
-        // 跳过BIOS和显存区
         if (b == (void *) 0x100000)
             b = (void *) 0xA0000;
     }
+	// 撤回缓冲区头地址
     h--;
+	// 设置空闲链表起始地址
     free_list = start_buffer;
+	// 循环链表，标记第一个链表的前一个地址是最后一个链表
     free_list->b_prev_free = h;
+	// 标记最后一个链表的下一个链表是第一个链表
     h->b_next_free = free_list;
+	// 初始化哈希表
     for (i=0;i<NR_HASH;i++)
         hash_table[i]=NULL;
 }    

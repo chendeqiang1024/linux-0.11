@@ -17,6 +17,8 @@ int sys_sgetmask()
     return current->blocked;
 }
 
+// 设置信号掩码
+// 信号掩码使用int表示，所以可以设置32个信号
 int sys_ssetmask(int newmask)
 {
     int old=current->blocked;
@@ -45,7 +47,7 @@ static inline void get_new(char * from,char * to)
         *(to++) = get_fs_byte(from++);
 }
 
-// 信号处理函数
+// 设置信号
 int sys_signal(int signum, long handler, long restorer)
 {
     struct sigaction tmp;
@@ -83,7 +85,7 @@ int sys_sigaction(int signum, const struct sigaction * action,
     return 0;
 }
 
-// 系统调用，信号
+// 系统调用，处理信号
 void do_signal(long signr,long eax, long ebx, long ecx, long edx,
     long fs, long es, long ds,
     long eip, long cs, long eflags,
@@ -95,18 +97,25 @@ void do_signal(long signr,long eax, long ebx, long ecx, long edx,
     int longs;
     unsigned long * tmp_esp;
 
+	// 获取信号处理函数
     sa_handler = (unsigned long) sa->sa_handler;
+	// 不处理？
     if (sa_handler==1)
         return;
+	// 如果没有信号处理函数
     if (!sa_handler) {
+		// 如果是子进程退出，则什么也不做
+		// 这会触发wait()函数返回
         if (signr==SIGCHLD)
             return;
+		// 如果不是子进程退出信号，且没有信号处理函数，则进程退出
         else
             do_exit(1<<(signr-1));
     }
+	// 如果有信号处理函数，则执行信号处理函数
     if (sa->sa_flags & SA_ONESHOT)
         sa->sa_handler = NULL;
-    // 将程序计数器指向信号处理程序
+	// 将IP寄存器指向信号处理函数
     *(&eip) = sa_handler;
     longs = (sa->sa_flags & SA_NOMASK)?7:8;
     *(&esp) -= longs;

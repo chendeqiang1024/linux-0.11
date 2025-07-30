@@ -80,7 +80,8 @@ reschedule:
     pushl $ret_from_sys_call
     jmp _schedule
 .align 2
-/* 系统调用中断处理函数 */
+
+// 0x80中断，系统调用
 _system_call:
     cmpl $nr_system_calls-1,%eax
     ja bad_sys_call

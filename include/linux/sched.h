@@ -94,6 +94,8 @@ struct task_struct {
 /* various fields */
     int exit_code; // 进程退出码
     // 代码段起始位置和结束位置，数据段结束位置，brk堆起始位置，start_stack栈起始位置
+	// start_code表示代码段的起始地址，是绝对地址
+	// end_code表示代码段的结束地址，是相对地址
     unsigned long start_code,end_code,end_data,brk,start_stack;
     // 进程id，父进程id，组id，会话id，组长id
     long pid,father,pgrp,session,leader;
@@ -181,6 +183,8 @@ __asm__("str %%ax\n\t" \
  */
 // 首先检查是否为当前进程，如果为当前进程就什么也不做
 // 否则，将current指针指向当前进程
+// "movw %%dx,%1\n\t" 将新任务的 TSS（任务状态段）选择子存入临时变量
+// 标签1后就是重设TSS和task
 #define switch_to(n) {\
 struct {long a,b;} __tmp; \
 __asm__("cmpl %%ecx,_current\n\t" \

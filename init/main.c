@@ -55,7 +55,10 @@ extern long startup_time;
 /*
  * This is set up by the setup-routine at boot-time
  */
+// 从BIOS地址中获取
+// 扩展内存大小信息
 #define EXT_MEM_K (*(unsigned short *)0x90002)
+// 硬盘信息地址
 #define DRIVE_INFO (*(struct drive_info *)0x90080)
 #define ORIG_ROOT_DEV (*(unsigned short *)0x901FC)
 
@@ -109,19 +112,26 @@ void main(void)        /* This really IS void, no error here. */
  * Interrupts are still disabled. Do necessary setups, then
  * enable them
  */
-     ROOT_DEV = ORIG_ROOT_DEV;
-     drive_info = DRIVE_INFO;
-    memory_end = (1<<20) + (EXT_MEM_K<<10); // 跳过低端的1MB内存（用于 BIOS、ROM 等）
-    memory_end &= 0xfffff000; // 4K页对齐
+    ROOT_DEV = ORIG_ROOT_DEV;
+    drive_info = DRIVE_INFO;
+	// 计算内存大小，前1M内存用于存储硬件信息的，可能是ROM？
+    memory_end = (1<<20) + (EXT_MEM_K<<10);
+	// 截断内存地址，4K页对齐
+    memory_end &= 0xfffff000;
+	// 该版本只支持16M内存
     if (memory_end > 16*1024*1024)
-        memory_end = 16*1024*1024; // 该版本只支持16M内存
-    if (memory_end > 12*1024*1024)  // 设置内核缓冲区大小，内存越大，缓冲区越大。12M->4M，6M->2M
+        memory_end = 16*1024*1024;
+	// 如果大于12M内存，设置缓冲区结束地址为4M
+    if (memory_end > 12*1024*1024)
         buffer_memory_end = 4*1024*1024;
+	// 如果是6-12M内存，设置缓冲区结束地址为2M
     else if (memory_end > 6*1024*1024)
         buffer_memory_end = 2*1024*1024;
+	// 如果小于6M内存，设置缓冲区结束地址为1M
     else
         buffer_memory_end = 1*1024*1024;
-    main_memory_start = buffer_memory_end; // 主存从缓冲区结束开始
+	// 设置主存地址，主存从缓冲区结束开始
+    main_memory_start = buffer_memory_end;
 #ifdef RAMDISK
     main_memory_start += rd_init(main_memory_start, RAMDISK*1024);
 #endif
@@ -137,19 +147,21 @@ void main(void)        /* This really IS void, no error here. */
     tty_init();
     // 设置开机时间
     time_init();
-    // 初始化进程0
+    // 初始化任务调度
     sched_init();
 	// 初始化缓冲区
     buffer_init(buffer_memory_end);
 	// 初始化硬盘
-    hd_init();
+    rd_init();
 	// 初始化软盘
     floppy_init();
 	// 打开中断
     sti();
 	// 切换到用户态
     move_to_user_mode();
-    // 创建进程1
+	// 创建进程1
+    // 现在是用户态了，fork()触发系统调用SYSCALL(fork)
+	// kernel/system_call.s:211
     if (!fork()) {        /* we count on this going ok */
         // 进程1中执行初始化函数
         init();
@@ -161,7 +173,7 @@ void main(void)        /* This really IS void, no error here. */
  * can run). For task0 'pause()' just means we go check if some other
  * task can run, and if not we return here.
  */
-	// 暂停进程会将进程移除可执行队列，如果可执行队列为空，则激活进程0来执行
+	// 循环睡眠，这会保证可执行队列中始终有进程被执行
     for(;;) pause();
 }
 
@@ -171,6 +183,9 @@ static int printf(const char *fmt, ...)
     int i;
 
     va_start(args, fmt);
+	// 代码等价于：
+	// i = vsprintf(printbuf, fmt, args); // 格式化字符串
+	// write(1, printbuf, i);            // 写入stdout
     write(1,printbuf,i=vsprintf(printbuf, fmt, args));
     va_end(args);
     return i;
@@ -186,6 +201,7 @@ void init(void)
 {
     int pid,i;
 
+	// 获取硬盘信息
     setup((void *) &drive_info);
     // 初始化文件描述符0、1、2
     (void) open("/dev/tty0",O_RDWR,0);
@@ -194,7 +210,7 @@ void init(void)
     printf("%d buffers = %d bytes buffer space\n\r",NR_BUFFERS,
         NR_BUFFERS*BLOCK_SIZE);
     printf("Free mem: %d bytes\n\r",memory_end-main_memory_start);
-    // 创建2号进程
+    // 创建2号进程，执行shell进程
     if (!(pid=fork())) {
         close(0);
         // 查看是否有/etc/rc文件，如果没有就退出。这个文件是开机配置文件？
@@ -202,15 +218,14 @@ void init(void)
             _exit(1);
         // 进程2，执行shell程序
         execve("/bin/sh",argv_rc,envp_rc);
+		// 只有execve出错才会执行到这，否则不会执行到这
         _exit(2);
     }
-    // 进程1等待进程2退出
-    // 因为进程1会被僵尸进程设为父进程，所以这里是专门等进程2退出
+	// 进程1，即init进程，开始等待sh进程退出（正常情况下sh不会退出）
     if (pid>0)
         while (pid != wait(&i))
             /* nothing */;
-    // 如果进程2退出了，也就是shell程序退出了，则重新创建进程2，并永久循环
-    // 因为shell程序应该总是存在，等待用户输入指令的
+    // 如果进程2退出了，则重新创建进程2，所以命令行始终会存在，即时exit了
     while (1) {
         if ((pid=fork())<0) {
             printf("Fork failed in init\r\n");

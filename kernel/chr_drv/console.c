@@ -39,6 +39,7 @@
 #define ORIG_X            (*(unsigned char *)0x90000)
 #define ORIG_Y            (*(unsigned char *)0x90001)
 #define ORIG_VIDEO_PAGE        (*(unsigned short *)0x90004)
+// 地址0x90006是BIOS中存储屏幕信息的地址
 #define ORIG_VIDEO_MODE        ((*(unsigned short *)0x90006) & 0xff)
 #define ORIG_VIDEO_COLS     (((*(unsigned short *)0x90006) & 0xff00) >> 8)
 #define ORIG_VIDEO_LINES    (25)
@@ -614,29 +615,40 @@ void con_write(struct tty_struct * tty)
  * Reads the information preserved by setup.s to determine the current display
  * type and sets everything accordingly.
  */
+// 初始化控制台，包括初始化显示器和键盘
 void con_init(void)
 {
     register unsigned char a;
     char *display_desc = "????";
     char *display_ptr;
 
+	// 获取屏幕列数
     video_num_columns = ORIG_VIDEO_COLS;
+	// 计算字符数，一列两个字符
     video_size_row = video_num_columns * 2;
+	// 获取屏幕行数
     video_num_lines = ORIG_VIDEO_LINES;
+	// ??
     video_page = ORIG_VIDEO_PAGE;
+	// 设置清屏字符，0x0720 表示一个空格字符，属性为灰色背景
     video_erase_char = 0x0720;
     
+	// 单色显示模式
     if (ORIG_VIDEO_MODE == 7)            /* Is this a monochrome display? */
     {
+		// 设置显存地址
         video_mem_start = 0xb0000;
+		// 设置显示寄存器地址
         video_port_reg = 0x3b4;
         video_port_val = 0x3b5;
+		// 处理EGA显示模式
         if ((ORIG_VIDEO_EGA_BX & 0xff) != 0x10)
         {
             video_type = VIDEO_TYPE_EGAM;
             video_mem_end = 0xb8000;
             display_desc = "EGAm";
         }
+		// 处理MDA显示模式
         else
         {
             video_type = VIDEO_TYPE_MDA;
@@ -644,9 +656,12 @@ void con_init(void)
             display_desc = "*MDA";
         }
     }
+	// 如果是彩色显示
     else                                /* If not, it is color. */
     {
+		// 设置显存地址
         video_mem_start = 0xb8000;
+		// 设置显示寄存器地址
         video_port_reg    = 0x3d4;
         video_port_val    = 0x3d5;
         if ((ORIG_VIDEO_EGA_BX & 0xff) != 0x10)
@@ -665,6 +680,7 @@ void con_init(void)
 
     /* Let the user known what kind of display driver we are using */
     
+	// 设置显示驱动名称
     display_ptr = ((char *)video_mem_start) + video_size_row - 8;
     while (*display_desc)
     {
@@ -674,15 +690,20 @@ void con_init(void)
     
     /* Initialize the variables used for scrolling (mostly EGA/VGA)    */
     
+	// 设置全局变量
     origin    = video_mem_start;
     scr_end    = video_mem_start + video_num_lines * video_size_row;
     top    = 0;
     bottom    = video_num_lines;
 
+	// 设置光标到原点位置
     gotoxy(ORIG_X,ORIG_Y);
+	// 配置键盘中断
     set_trap_gate(0x21,&keyboard_interrupt);
+	// 启用键盘中断
     outb_p(inb_p(0x21)&0xfd,0x21);
-    a=inb_p(0x61);
+    // 也是启用键盘中断？
+	a=inb_p(0x61);
     outb_p(a|0x80,0x61);
     outb(a,0x61);
 }

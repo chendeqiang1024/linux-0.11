@@ -25,7 +25,7 @@ void release(struct task_struct * p)
         return;
     for (i=1 ; i<NR_TASKS ; i++)
         if (task[i]==p) {
-            // 解除进程结构体
+            // 任务列表清空
             task[i]=NULL;
             // 释放进程内存
             free_page((long)p);

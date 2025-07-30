@@ -1,3 +1,7 @@
+// 切换到用户态
+// iret前是堆栈，iert时将堆栈内容恢复到寄存器，
+// "pushl $1f"这条将被iret用来设置指令寄存器，所以iret结束后会跳转到标签1的地址执行代码，实际上就是iret的下一行
+// 然后用ax寄存器初始化4个段寄存器
 #define move_to_user_mode() \
 __asm__ ("movl %%esp,%%eax\n\t" \
     "pushl $0x17\n\t" \

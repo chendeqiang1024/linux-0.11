@@ -179,8 +179,8 @@ void do_reserved(long esp, long error_code)
 }
 
 // 中断初始化函数
-// set_trap_gate，只能被用户调用，用于用户态切换；
-// set_system_gate，允许用户态转换为内核态，用于提权。
+// trap的特权等级为0，只能在内核态触发
+// system的特权级为3，可以在用户态触发，如0x80
 void trap_init(void)
 {
     int i;
