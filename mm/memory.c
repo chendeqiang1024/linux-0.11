@@ -191,6 +191,8 @@ int free_page_tables(unsigned long from,unsigned long size)
         if (!(1 & *dir))
             continue;
 		// 获取页表地址，并4K对齐
+		// 因为要释放整个一级页表，所以也不用查线性地址的中间10位判断二级页表索引值了
+		// 而是直接释放所有二级页表
         pg_table = (unsigned long *) (0xfffff000 & *dir);
 		// 遍历二级页表，即释放一个一级页表
         for (nr=0 ; nr<1024 ; nr++) {
