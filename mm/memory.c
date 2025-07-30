@@ -160,8 +160,11 @@ void free_page(unsigned long addr)
  * 
  * 线性地址的划分：
  * 高10位是一级页表索引，中10位是二级页表索引，低12位是页内偏移
+ *
+ * dir是页表地址指针，*dir是页表地址
+ * pg_table是物理地址指针，*pg_table是物理地址
  */
-// 释放页表
+// 释放一级页表
 int free_page_tables(unsigned long from,unsigned long size)
 {
     unsigned long *pg_table;
@@ -178,7 +181,7 @@ int free_page_tables(unsigned long from,unsigned long size)
     size = (size + 0x3fffff) >> 22;
 	// 获取一级
 	// 一级页表中存储二级页表的地址，
-	// 因为页表大小是4M对齐的，所以右移20位是1M对齐，&0xffc是4M对齐
+	// 因为页表大小是4M对齐的，所以右移20位是获取高12位，&0xffc是4M对齐
     dir = (unsigned long *) ((from>>20) & 0xffc); /* _pg_dir = 0 */
     // 遍历size个页表，1个页目录项=1个页表
     for ( ; size-->0 ; dir++) {
