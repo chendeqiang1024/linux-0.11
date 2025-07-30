@@ -164,7 +164,7 @@ void free_page(unsigned long addr)
  * dir是页表地址指针，*dir是页表地址
  * pg_table是物理地址指针，*pg_table是物理地址
  */
-// 释放一级页表
+// 释放一级页表，用于程序退出快速销毁内存用
 int free_page_tables(unsigned long from,unsigned long size)
 {
     unsigned long *pg_table;
@@ -181,16 +181,18 @@ int free_page_tables(unsigned long from,unsigned long size)
     size = (size + 0x3fffff) >> 22;
 	// 获取一级
 	// 一级页表中存储二级页表的地址，
-	// 因为页表大小是4M对齐的，所以右移20位是获取高12位，&0xffc是4M对齐
+	// 注释说页目录地址是地址0，
+	// 因为页表大小是4M对齐的，所以右移20位是获取高12位，再对&0xffc进行4字节对齐
+	// 就能获得页目录的索引，因为页目录地址是0，所以计算值直接就是索引值
     dir = (unsigned long *) ((from>>20) & 0xffc); /* _pg_dir = 0 */
     // 遍历size个页表，1个页目录项=1个页表
     for ( ; size-->0 ; dir++) {
 		// 如果一级页表项的权限位是1,则无权操作
         if (!(1 & *dir))
             continue;
-		// 取一级页表索引处的值，获得二级页表地址，并4K对齐
+		// 获取页表地址，并4K对齐
         pg_table = (unsigned long *) (0xfffff000 & *dir);
-		// 遍历二级页表
+		// 遍历二级页表，即释放一个一级页表
         for (nr=0 ; nr<1024 ; nr++) {
 			// 查看索引处权限位
             if (1 & *pg_table)
