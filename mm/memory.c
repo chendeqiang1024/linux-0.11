@@ -20,12 +20,12 @@
  * Also corrected some "invalidate()"s - I wasn't doing enough of them.
  */
 
-/* 逻辑地址：
- *   相对于段的偏移地址
+/* 物理地址：
+ *   物理内存空间的绝对地址
  * 线性地址：
  *   虚拟内存空间的绝对地址
- * 物理地址：
- *   物理内存空间的绝对地址
+ * 逻辑地址：
+ *   相对于用户空间的偏移地址
  */
 
 #include <signal.h>
@@ -84,7 +84,7 @@ static long HIGH_MEMORY = 0;
 #define copy_page(from,to) \
 __asm__("cld ; rep ; movsl"::"S" (from),"D" (to),"c" (1024):"cx","di","si")
 
-// 页位图，大小为页数量
+// 页位图，大小为页数量，值为引用计数
 static unsigned char mem_map [ PAGING_PAGES ] = {0,};
 
 /*
@@ -123,20 +123,18 @@ return __res;
 // 释放内存页
 void free_page(unsigned long addr)
 {
-    // 内核边界检测
+    // 边界检测
     if (addr < LOW_MEM) return;
-    // 溢出边界检测
     if (addr >= HIGH_MEMORY)
         panic("trying to free nonexistent page");
-    // 计算相对用户空间的偏移量
+    // 计算逻辑地址，相对用户空间的偏移量
     addr -= LOW_MEM;
-    // 计算用户空间的页号
+    // 计算逻辑页号
     addr >>= 12;
     // 如果引用计数大于0，则引用计数减一
     if (mem_map[addr]--) return;
-    // 如果引用计数为0，则将引用计数置为0，因为刚才-1了
+	// 如果引用计数为0还在释放，则报错
     mem_map[addr]=0;
-    // 报错，释放空闲页
     panic("trying to free free page");
 }
 
