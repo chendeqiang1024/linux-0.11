@@ -95,13 +95,13 @@ struct d_inode {
 // inode节点
 // 文件和目录都是inode，文件类型是FILE，目录类型是entry
 struct m_inode {
-    unsigned short i_mode;             // 文件类型和属性, crwxrwxrwx
-    unsigned short i_uid;            // 用户id
-    unsigned long i_size;            // 文件大小
-    unsigned long i_mtime;            // 文件修改时间
+    unsigned short i_mode;          // 文件类型和属性, crwxrwxrwx
+    unsigned short i_uid;           // 用户id
+    unsigned long i_size;           // 文件大小
+    unsigned long i_mtime;          // 文件修改时间
     unsigned char i_gid;            // 组id
-    unsigned char i_nlinks;            // 硬链接数
-    unsigned short i_zone[9];         // 数据区域（块映射区域），表明文件数据在哪些块中，0-7是直接索引，8是一级间接索引，9是二级间接索引，共可索引256M
+    unsigned char i_nlinks;         // 硬链接数
+    unsigned short i_zone[9];       // 数据区域（块映射区域），表明文件数据在哪些块中，0-7是直接索引，8是一级间接索引，9是二级间接索引，共可索引256M
 /* these are in memory also */ 
     struct task_struct * i_wait;    // 等待进程的指针，每次只能保存一个等待进程
     unsigned long i_atime;          // 最后访问时间

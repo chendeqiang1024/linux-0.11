@@ -317,17 +317,17 @@ read_super    struct m_inode * mi;
         p->s_lock = 0;
         p->s_wait = NULL;
     }
-    // 获取根设备的超级块
+    // 获取根设备的超级块，也就是读取全局块表中的第一个超级块
     if (!(p=read_super(ROOT_DEV)))
         panic("Unable to mount root");
     // 获取第一个inode
     if (!(mi=iget(ROOT_DEV,ROOT_INO)))
         panic("Unable to read root i-node");
-    // 被以下三个地方引用了，第一次在哪被引用的？
+	// ??
     mi->i_count += 3 ;    /* NOTE! it is logically used 4 times, not 1 */
-    // 设置超级块的根节点
+    // 设置父目录和挂载点都是自己，这就是根目录的标志，也是chroot的原理
     p->s_isup = p->s_imount = mi;
-    // 设置当前进程的工作目录
+    // 设置当前进程的工作目录，之前可能是在内存文件系统中吧
     current->pwd = mi;
     // 设置当前进程的根目录，根目录可以不是根节点，这样就能chroot了
     current->root = mi;
