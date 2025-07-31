@@ -220,17 +220,17 @@ struct buffer_head * get_hash_table(int dev, int block)
  *
  * The algoritm is changed: hopefully better, and an elusive bug removed.
  */
-// 获取设备块的缓冲区
+// 获取设备块的缓冲区头
 #define BADNESS(bh) (((bh)->b_dirt<<1)+(bh)->b_lock)
 struct buffer_head * getblk(int dev,int block)
 {
     struct buffer_head * tmp, * bh;
 
 repeat:
-    // 如果已有缓冲区，则直接返回缓冲区
+	// 查看超级块对应的的缓冲区
     if (bh = get_hash_table(dev,block))
         return bh;
-    // 如果没有缓冲区，则寻找一个合适的缓冲区
+    // 如果还没有缓冲区，则寻找一个合适的缓冲区
     // free_list全局变量，空闲链表
     tmp = free_list;
     do {
@@ -316,13 +316,13 @@ struct buffer_head * bread(int dev,int block)
 {
     struct buffer_head * bh;
 
-    // 获取块头
+    // 获取块对应的缓冲区，这个函数会自动新建块缓冲区
     if (!(bh=getblk(dev,block)))
         panic("bread: getblk returned NULL\n");
-    // 如果已同步，则返回
+    // 如果缓冲区已更新数据，说明之前有对应的缓冲区，直接返回
     if (bh->b_uptodate)
         return bh;
-    // 如果未同步，则进行写操作
+    // 如果未更新，说明是新映射的缓冲区，读数据
     ll_rw_block(READ,bh);
     wait_on_buffer(bh);
     if (bh->b_uptodate)

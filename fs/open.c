@@ -162,7 +162,7 @@ int sys_open(const char * filename,int flag,int mode)
     for(fd=0 ; fd<NR_OPEN ; fd++)
         if (!current->filp[fd])
             break;
-    // 如果没有空闲fd则退出
+    // 如果打开文件用完了，则错误退出
     if (fd>=NR_OPEN)
         return -EINVAL;
     // 清除close_on_exec标志位

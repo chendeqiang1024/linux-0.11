@@ -66,12 +66,13 @@ __asm__("incl %0\n\tandl $4095,%0"::"m" (head))
 typedef char buffer_block[BLOCK_SIZE];
 
 /* 高速缓冲区按1k大小划分为块，每块缓冲区的开始都是缓冲区头，用于描述块属性 */
+// 文件系统按块分大小，内存按页分大小
 struct buffer_head {
     char * b_data;            /* 数据块地址，大小为1024字节，pointer to data block (1024 bytes) */
     unsigned long b_blocknr;    /* 数据块编号，block number */
     unsigned short b_dev;        /* 设备号，device (0 = free) */
-    unsigned char b_uptodate;   /* 修改且保存被标记为更新，是否同步到磁盘了 */
-    unsigned char b_dirt;        /* 修改且未保存为标记为脏，是否有修改内容，0-clean,1-dirty */
+    unsigned char b_uptodate;   /* 标记缓冲区数据是否有效，如果无效则需要重新从磁盘加载数据 */
+    unsigned char b_dirt;        /* 标记缓冲区数据是否比磁盘新 */
     unsigned char b_count;        /* 使用该缓冲区的进程数，users using this block */
     unsigned char b_lock;        /* 是否为独占锁定状态，0 - ok, 1 -locked */
     struct task_struct * b_wait; /* 等待该缓冲区的进程队列 */
@@ -92,6 +93,7 @@ struct d_inode {
 };
 
 // inode节点
+// 文件和目录都是inode，文件类型是FILE，目录类型是entry
 struct m_inode {
     unsigned short i_mode;             // 文件类型和属性, crwxrwxrwx
     unsigned short i_uid;            // 用户id
@@ -99,42 +101,43 @@ struct m_inode {
     unsigned long i_mtime;            // 文件修改时间
     unsigned char i_gid;            // 组id
     unsigned char i_nlinks;            // 硬链接数
-    unsigned short i_zone[9];         // 块映射，0-7个是直接索引，8是一级间接索引，9是二级间接索引
+    unsigned short i_zone[9];         // 数据区域（块映射区域），表明文件数据在哪些块中，0-7是直接索引，8是一级间接索引，9是二级间接索引，共可索引256M
 /* these are in memory also */ 
     struct task_struct * i_wait;    // 等待进程的指针，每次只能保存一个等待进程
     unsigned long i_atime;          // 最后访问时间
     unsigned long i_ctime;          // 最后更改时间
     unsigned short i_dev;           // 设备号
-    unsigned short i_num;           // inode号
+    unsigned short i_num;           // inode号，用inode号计算在块中的位置？
     unsigned short i_count;         // 引用计数
-    unsigned char i_lock;           // 锁定状态
+    unsigned char i_lock;           // 同步锁
     unsigned char i_dirt;           // 是否已修改
     unsigned char i_pipe;           // 是否是管道
-    unsigned char i_mount;          // 是否是是挂载的文件系统
+    unsigned char i_mount;          // 是否是挂载点
     unsigned char i_seek;           // 当前读写位置
     unsigned char i_update;         // 是否更新
 };
 
+// 文件指针
 struct file {
-    unsigned short f_mode;
-    unsigned short f_flags;
-    unsigned short f_count;
-    struct m_inode * f_inode;
-    off_t f_pos;
+    unsigned short f_mode;			// 操作权限
+    unsigned short f_flags;			// 打开标志位
+    unsigned short f_count;			// 引用计数
+    struct m_inode * f_inode;		// inode指针
+    off_t f_pos;					// 当前位置
 };
 
 // 超级块
 // 一个文件系统有一个超级块
 // 在原始模式下，一个文件系统对应一个设备；在LVM下，一个文件系统可以对应多个设备
 struct super_block {
-    unsigned short s_ninodes;            // 最大i节点数量
-    unsigned short s_nzones;            // 可用块数
-    unsigned short s_imap_blocks;        // inode位图使用的盘块数
-    unsigned short s_zmap_blocks;        // 块位图使用的盘块数
-    unsigned short s_firstdatazone;        // 第一个数据块的编号
-    unsigned short s_log_zone_size;        // 块大小的对数，以2为底
-    unsigned long s_max_size;            // 文件系统允许的最大文件尺寸
-    unsigned short s_magic;                // 文件系统的魔数
+    unsigned short s_ninodes;				// inode数量，inode用于划分文件
+    unsigned short s_nzones;				// 块数量，块用于划分磁盘
+    unsigned short s_imap_blocks;			// inode位图使用的盘块数
+    unsigned short s_zmap_blocks;			// 块位图使用的盘块数
+    unsigned short s_firstdatazone;			// 第一个数据块的编号
+    unsigned short s_log_zone_size;			// 块大小的对数，以2为底
+    unsigned long s_max_size;				// 文件系统允许的最大文件尺寸
+    unsigned short s_magic;					// 文件系统的魔数
 /* These are only in memory */
 // 这些是内存中的临时数据，有的在将来同步到设备，有的和设备无关
     struct buffer_head * s_imap[8];			// 内存中的inode位图，inode
@@ -143,10 +146,10 @@ struct super_block {
     struct m_inode * s_isup;
     struct m_inode * s_imount;
     unsigned long s_time;
-    struct task_struct * s_wait;		// 等待队列
-    unsigned char s_lock;				// 锁
+    struct task_struct * s_wait;			// 等待队列
+    unsigned char s_lock;					// 锁
     unsigned char s_rd_only;
-    unsigned char s_dirt;
+    unsigned char s_dirt;					// 是否是脏数据，是否已改写
 };
 
 struct d_super_block {
@@ -162,7 +165,7 @@ struct d_super_block {
 
 // 目录项
 struct dir_entry {
-    // 文件节点号
+    // inode
     unsigned short inode;
     // 文件名
     char name[NAME_LEN];

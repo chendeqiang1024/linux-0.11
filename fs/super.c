@@ -114,7 +114,7 @@ void put_super(int dev)
     return;
 }
 
-// 读取超级块
+// 获取超级块，返回的是全局超级块中的地址
 static struct super_block * read_super(int dev)
 {
     struct super_block * s;
@@ -125,18 +125,20 @@ static struct super_block * read_super(int dev)
         return NULL;
     // 是否更新过磁盘
     check_disk_change(dev);
-    // 获取超级块
+    // 查找超级块
     if (s = get_super(dev))
         return s;
+	// 如果没找到超级块，则开始加载超级块
+	// 首先查找一个空闲的超级块，这里说的是内存级别的
     for (s = 0+super_block ;; s++) {
 		// 如果没有空闲的超级块则退出
         if (s >= NR_SUPER+super_block)
             return NULL;
-		// 如果超级块的设备号是0，表示有空闲的超级块
+		// 设备号是0，说明这个超级块没有被使用
         if (!s->s_dev)
             break;
     }
-    // 设置超级块的内存属性
+    // 初始化超级块部分内容，其余的变量等从设备上加载超级块后再填充
     s->s_dev = dev;
     s->s_isup = NULL;
     s->s_imount = NULL;
@@ -145,28 +147,29 @@ static struct super_block * read_super(int dev)
     s->s_dirt = 0;
     // 加锁超级块
     lock_super(s);
-    // 将超级块读入缓冲区
+	// 获取设备超级块的缓冲区
+	// 第二个参数是块号，0是引导块，1是超级块
     if (!(bh = bread(dev,1))) {
         s->s_dev=0;
         free_super(s);
         return NULL;
     }
-    // 设备超级块中非内存属性
+    // 将超级块信息拷贝到全局超级块表中
     *((struct d_super_block *) s) =
         *((struct d_super_block *) bh->b_data);
     brelse(bh);
-    // 判断魔数
+    // 如果拷贝错了，则销毁退出
     if (s->s_magic != SUPER_MAGIC) {
         s->s_dev = 0;
         free_super(s);
         return NULL;
     }
-    // 清空位图
+    // 复位inode位图和块位图
     for (i=0;i<I_MAP_SLOTS;i++)
         s->s_imap[i] = NULL;
     for (i=0;i<Z_MAP_SLOTS;i++)
         s->s_zmap[i] = NULL;
-    // 跳过前2个块
+    // 跳过前2个块，从第3块开始存inode位图和块位图
     block=2;
     // 分配i节点位图
     for (i=0 ; i < s->s_imap_blocks ; i++)
@@ -295,7 +298,7 @@ void mount_root(void)
 {
     int i,free;
     struct super_block * p;
-    struct m_inode * mi;
+read_super    struct m_inode * mi;
 
     // 只支持32字节的inode类型
     if (32 != sizeof (struct d_inode))

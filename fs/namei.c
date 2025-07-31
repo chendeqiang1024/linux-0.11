@@ -120,7 +120,7 @@ static struct buffer_head * find_entry(struct m_inode ** dir,
     if (namelen > NAME_LEN)
         namelen = NAME_LEN;
 #endif
-    // 已存放的目录项数量
+	// 获取目录数
     entries = (*dir)->i_size / (sizeof (struct dir_entry));
     *res_dir = NULL;
     if (!namelen)
@@ -140,11 +140,10 @@ static struct buffer_head * find_entry(struct m_inode ** dir,
    directory-inode. NOTE! We set mounted, so that we can iput the new dir */
             // 获取超级块
             sb=get_super((*dir)->i_dev);
-            // 如果存在挂载点
+            // 如果是挂载点
             if (sb->s_imount) {
-                // 释放挂载点的inode
+                // 将dir重新指向挂载点
                 iput(*dir);
-                // dir指向原目录
                 (*dir)=sb->s_imount;
                 // 引用计数+1
                 (*dir)->i_count++;
@@ -383,7 +382,7 @@ struct m_inode * namei(const char * pathname)
     struct buffer_head * bh;
     struct dir_entry * de;
 
-    // 判断父目录是否存在
+    // 判断文件目录是否存在
     if (!(dir = dir_namei(pathname,&namelen,&basename)))
         return NULL;
     // 特殊情况

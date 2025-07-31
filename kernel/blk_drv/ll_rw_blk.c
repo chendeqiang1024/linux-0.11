@@ -146,6 +146,7 @@ void ll_rw_block(int rw, struct buffer_head * bh)
 {
     unsigned int major;
 
+	// 检查设备号合法性，并判断是否有回调函数
     if ((major=MAJOR(bh->b_dev)) >= NR_BLK_DEV ||
     !(blk_dev[major].request_fn)) {
         printk("Trying to read nonexistent block-device\n\r");
@@ -159,7 +160,7 @@ void blk_dev_init(void)
 {
     int i;
 
-	// 将请求列表置空
+	// 请求列表置空
     for (i=0 ; i<NR_REQUEST ; i++) {
         request[i].dev = -1;
         request[i].next = NULL;

@@ -61,7 +61,7 @@ long user_stack [ PAGE_SIZE>>2 ] ;
 struct {
     long * a;
     short b;
-    } stack_start = { & user_stack [PAGE_SIZE>>2] , 0x10 };
+ start_stack   } stack_start = { & user_stack [PAGE_SIZE>>2] , 0x10 };
 ```
 
 接着调用`setup_idt`方法对中断描述符进行初始化，`setup_idt`方法位于head.s的88-95行：
