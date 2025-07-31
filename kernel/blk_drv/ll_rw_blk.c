@@ -154,11 +154,12 @@ void ll_rw_block(int rw, struct buffer_head * bh)
     make_request(major,rw,bh);
 }
 
-// 将请求列表置空
+// 块设备初始化
 void blk_dev_init(void)
 {
     int i;
 
+	// 将请求列表置空
     for (i=0 ; i<NR_REQUEST ; i++) {
         request[i].dev = -1;
         request[i].next = NULL;

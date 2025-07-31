@@ -123,6 +123,8 @@ void check_disk_change(int dev)
 {
     int i;
 
+	// 设备号0是根设备
+	// 设备号2是软盘
     if (MAJOR(dev) != 2)
         return;
     if (!floppy_change(dev & 0x03))

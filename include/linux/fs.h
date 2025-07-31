@@ -124,6 +124,8 @@ struct file {
 };
 
 // 超级块
+// 一个文件系统有一个超级块
+// 在原始模式下，一个文件系统对应一个设备；在LVM下，一个文件系统可以对应多个设备
 struct super_block {
     unsigned short s_ninodes;            // 最大i节点数量
     unsigned short s_nzones;            // 可用块数
@@ -134,14 +136,15 @@ struct super_block {
     unsigned long s_max_size;            // 文件系统允许的最大文件尺寸
     unsigned short s_magic;                // 文件系统的魔数
 /* These are only in memory */
-    struct buffer_head * s_imap[8];        // 内存中inode位图地址
-    struct buffer_head * s_zmap[8];        // 内存中块位图地址
-    unsigned short s_dev;                // 设备号
+// 这些是内存中的临时数据，有的在将来同步到设备，有的和设备无关
+    struct buffer_head * s_imap[8];			// 内存中的inode位图，inode
+    struct buffer_head * s_zmap[8];			// 内存中块位图地址，zone
+    unsigned short s_dev;					// 设备号
     struct m_inode * s_isup;
     struct m_inode * s_imount;
     unsigned long s_time;
-    struct task_struct * s_wait;
-    unsigned char s_lock;
+    struct task_struct * s_wait;		// 等待队列
+    unsigned char s_lock;				// 锁
     unsigned char s_rd_only;
     unsigned char s_dirt;
 };

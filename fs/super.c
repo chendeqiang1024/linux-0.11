@@ -25,7 +25,7 @@ register int __res __asm__("ax"); \
 __asm__("bt %2,%3;setb %%al":"=a" (__res):"a" (0),"r" (bitnr),"m" (*(addr))); \
 __res; })
 
-// 能够挂载NR_SUPER=8个文件系统
+// 全局变量，文件系统超级块数组，这个版本只能挂载8个文件系统
 struct super_block super_block[NR_SUPER];
 /* this is initialized in init/main.c */
 int ROOT_DEV = 0;
@@ -55,15 +55,16 @@ static void wait_on_super(struct super_block * sb)
     sti();
 }
 
-// 获取内存中超级块
+// 获取设备所在的超级块
 struct super_block * get_super(int dev)
 {
     struct super_block * s;
 
     if (!dev)
         return NULL;
-    // 初始化为超级块数组0号索引
+	// s指向第0个超级块
     s = 0+super_block;
+	// 遍历8个超级块
     while (s < NR_SUPER+super_block)
         // 找到设备号匹配的超级块
         if (s->s_dev == dev) {
@@ -85,6 +86,7 @@ void put_super(int dev)
     int i;
 
     // 根文件系统不能被释放
+	// 根设备的设备号是0
     if (dev == ROOT_DEV) {
         printk("root diskette changed: prepare for armageddon\n\r");
         return;
@@ -101,18 +103,18 @@ void put_super(int dev)
     lock_super(sb);
     // 设备号清0
     sb->s_dev = 0;
-    // 释放i节点
+    // 释放位图
     for(i=0;i<I_MAP_SLOTS;i++)
         brelse(sb->s_imap[i]);
-    // 释放块
+    // 释放超级块
     for(i=0;i<Z_MAP_SLOTS;i++)
         brelse(sb->s_zmap[i]);
-    // 解锁
+    // 释放内存块
     free_super(sb);
     return;
 }
 
-// 读取物理超级块
+// 读取超级块
 static struct super_block * read_super(int dev)
 {
     struct super_block * s;
@@ -127,10 +129,10 @@ static struct super_block * read_super(int dev)
     if (s = get_super(dev))
         return s;
     for (s = 0+super_block ;; s++) {
-        // 数组没有空位则返回
+		// 如果没有空闲的超级块则退出
         if (s >= NR_SUPER+super_block)
             return NULL;
-        // 数组有空位则跳出循环
+		// 如果超级块的设备号是0，表示有空闲的超级块
         if (!s->s_dev)
             break;
     }

@@ -46,6 +46,9 @@ static inline volatile void oom(void)
 }
 
 /* 刷新页表TLB，更改CR3寄存器的页表
+ *
+ * CR3寄存器，存储的是页目录的基地址。
+ *
  * 这条指令将 eax 寄存器的值（0）移动到 CR3 寄存器，从而清空 CR3 寄存器的内容。
  * 清空 CR3 寄存器会导致 TLB 被刷新，因为 TLB 中的条目与 CR3 寄存器的值相关联。
  * 当 CR3 被清空时，TLB 中的所有条目都会失效。
@@ -85,6 +88,7 @@ static long HIGH_MEMORY = 0;
 __asm__("cld ; rep ; movsl"::"S" (from),"D" (to),"c" (1024):"cx","di","si")
 
 // 页位图，大小为页数量，值为引用计数
+// 内存映射的范围是用户空间范围，不包括内核空间
 static unsigned char mem_map [ PAGING_PAGES ] = {0,};
 
 /*
@@ -161,8 +165,9 @@ void free_page(unsigned long addr)
  * 线性地址的划分：
  * 高10位是一级页表索引，中10位是二级页表索引，低12位是页内偏移
  *
- * dir是页表地址指针，*dir是页表地址
- * pg_table是物理地址指针，*pg_table是物理地址
+ * 在这段代码中，dir叫页目录，*dir叫页目录项，
+ * pg_table叫页表，*pg_table叫页表项，也就是物理地址和权限位的组合。
+ *
  */
 // 释放一级页表，用于程序退出快速销毁内存用
 int free_page_tables(unsigned long from,unsigned long size)
@@ -243,13 +248,12 @@ int copy_page_tables(unsigned long from,unsigned long to,long size)
     unsigned long nr;
 
     // 检验地址是否4M对齐
-    // 一次拷贝一个页表
     if ((from&0x3fffff) || (to&0x3fffff))
         panic("copy_page_tables called with wrong alignment");
-    // 获取页目录项地址
+    // 获取页目录项地址，4M对齐
     from_dir = (unsigned long *) ((from>>20) & 0xffc); /* _pg_dir = 0 */
     to_dir = (unsigned long *) ((to>>20) & 0xffc);
-    // 计算页表数量
+    // size向上取整，4M对齐
     size = ((unsigned) (size+0x3fffff)) >> 22;
     // 处理所有页表
     for( ; size-->0 ; from_dir++,to_dir++) {
@@ -269,7 +273,7 @@ int copy_page_tables(unsigned long from,unsigned long to,long size)
         // 然后将新页地址存储到目标目录项中
         // 所以这一步是为目标页目录创建新目录项
         *to_dir = ((unsigned long) to_page_table) | 7;
-        // 如果源地址是0，则复制0xA0个，why；否则复制1024个
+		// 如果from是0，表示在fork，为了避免内存浪费，只复制前160个页表
         nr = (from==0)?0xA0:1024;
         // 拷贝一个页表，即1024个页
         for ( ; nr-- > 0 ; from_page_table++,to_page_table++) {
@@ -280,8 +284,7 @@ int copy_page_tables(unsigned long from,unsigned long to,long size)
                 continue;
             // 清除写位，即设为只读权限
             this_page &= ~2;
-            // 将当前页地址存入目标页表中
-            // 这里就是共享内存了，也是用于写时复制的基础
+			// to_page_table存储了from_page_table的指针，即共享内存
             *to_page_table = this_page;
             // 如果当前页在用户空间
             if (this_page > LOW_MEM) {
@@ -307,9 +310,8 @@ int copy_page_tables(unsigned long from,unsigned long to,long size)
  * out of memory (either when trying to access page-table or
  * page.)
  */
-// 将物理页映射到内存空间中
-// page是页的物理地址
-// address是线性地址
+// 内存映射，映射page到address
+// 因为是将page存到address页中，所以page应该是物理地址，address应该是虚拟地址
 unsigned long put_page(unsigned long page,unsigned long address)
 {
     unsigned long tmp, *page_table;
@@ -322,47 +324,50 @@ unsigned long put_page(unsigned long page,unsigned long address)
     // 计算页号，查看引用计数是否为0
     if (mem_map[(page-LOW_MEM)>>12] != 1)
         printk("mem_map disagrees with %p at %p\n",page,address);
-    // 获取页目录项指针
+    // 获取一级页表
     page_table = (unsigned long *) ((address>>20) & 0xffc);
-    // 如果页目录项有效
+    // 获取二级页表，并判断是否有效
+	// 如果有效，则获取二级页表
     if ((*page_table)&1)
         // 获取页表项指针
         page_table = (unsigned long *) (0xfffff000 & *page_table);
+	// 如果页表项无效，则创建一级页表
     else {
-        // 如果页目录项无效，说明页表无效，则创建个页表
-        // 首先分配个新页
+        // 分配新页
         if (!(tmp=get_free_page()))
             return 0;
         // 设置新页权限为7
-        // 然后将页表地址拷贝给页目录项
+		// 将新页地址存入一级页表项中
         *page_table = tmp|7;
-        // 然后page_table指针指向页表地址，变成了页表项指针
-        // 真是吐了，yue
+		// 将page_table指向新页地址值*tmp中，这表示本次的page_table作为二级页表使用了
+		// 真吐了，命名不规范导致逻辑混乱
         page_table = (unsigned long *) tmp;
     }
     // 线性地址右移12位，得到高20位，然后将高10位清0，得到低10，
-    // 所以计算结果是得到了中10位，中10位是页表项偏移量，
-    // 所以以下内容是在页表偏移量处存如页表项
+    // 所以计算结果是得到了线性地址的中10位，中10位是页表项（二级页表）的偏移量，
+	// 然后将页表项的值设为page，并赋予权限7，即低3位设置1,表示页有效、可读写、用户态可访问
+	// 0	P (Present)	1=页在物理内存中，0=页不在内存（触发缺页异常）
+	// 1	R/W (Read/Write)	1=可读写，0=只读（若 CPU 处于内核态，此位忽略）
+	// 2	U/S (User/Supervisor)	1=用户态可访问，0=仅内核态可访问
     page_table[(address>>12) & 0x3ff] = page | 7;
 /* no need for invalidate */
-    // 返回物理页地址
-    // 为啥不需要更新tlb，因为是直接操作的内存，而tlb是缓存同步到内存？
+	// 这个函数是处理缺页处理的一部分，之后会在un_wp_page()中刷新TLB，所以这里不需要刷新
     return page;
 }
 
 // 解除页表的写保护权限
-// table_entry就是页表，他的上级叫页目录
 void un_wp_page(unsigned long * table_entry)
 {
     unsigned long old_page,new_page;
 
-    // 获取页表地址
+    // 从页表项获取页表地址
     old_page = 0xfffff000 & *table_entry;
     // 如果页表地址有效
     if (old_page >= LOW_MEM && mem_map[MAP_NR(old_page)]==1) {
         // 设置页表项为可写
         *table_entry |= 2;
         // 更新页表
+		// 这都需要更新CR3，为啥上边的不用？
         invalidate();
         return;
     }
